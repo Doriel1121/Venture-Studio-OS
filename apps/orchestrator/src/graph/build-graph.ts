@@ -1,0 +1,390 @@
+import { END, START, StateGraph, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
+import type { AgentRole } from "@vsos/shared";
+import type { Database } from "@vsos/db";
+import { loadProductSnapshot, loadUpstream } from "../agents/context.js";
+import type { CriticVerdict } from "../agents/critic.js";
+import type { AgentExecutor } from "../agents/executor.js";
+import { AGENTS, getAgent } from "../agents/registry.js";
+import type { AgentContext, AnyAgentDefinition } from "../agents/types.js";
+import { AppError } from "../errors.js";
+import type { CallAttribution } from "../llm/types.js";
+import type { Logger } from "../logger.js";
+import type { MemoryService } from "../memory/memory-service.js";
+import type { BudgetService } from "../services/budget.js";
+import type { EventBus } from "../services/events.js";
+import type { TaskRow, WorkflowStore } from "../services/workflow-store.js";
+import { WorkflowState, type WorkflowStateType, type WorkflowUpdate } from "./state.js";
+
+export interface GraphDeps {
+  db: Database;
+  store: WorkflowStore;
+  executor: AgentExecutor;
+  memory: MemoryService;
+  budget: BudgetService;
+  events: EventBus;
+  log: Logger;
+}
+
+export const NODES = {
+  prepare: "prepare",
+  act: "act",
+  review: "review",
+  requestApproval: "request_approval",
+  awaitApproval: "await_approval",
+  learn: "learn",
+  advance: "advance",
+  finalize: "finalize",
+} as const;
+
+/**
+ * One generic, data-driven stage machine executes any pipeline of agents:
+ *
+ *   prepare → act → review ─┬─ passed ─┬─ approval required → request_approval → await_approval ─┬─ approved → learn
+ *                ▲          │          └─ otherwise ─────────────────────────────────────────────┼──────────→ learn
+ *                │          ├─ failed, attempts left ──→ act                                      └─ rejected → act
+ *                │          └─ failed, attempts exhausted → request_approval (escalation to CEO)
+ *   learn → advance → prepare (next stage / next Dev work item) | finalize
+ */
+export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpointSaver) {
+  const { store, executor, memory, events, log } = deps;
+
+  const stage = (s: WorkflowStateType) => {
+    const role = s.pipeline[s.stageIndex];
+    if (!role) throw new AppError(`No stage at index ${s.stageIndex}`, "invalid_state");
+    return { role, def: getAgent(role), workItem: role === "dev" ? (s.devQueue[s.devIndex] ?? null) : null };
+  };
+  const attribution = (s: WorkflowStateType, role: AgentRole, taskId: string | null): CallAttribution => ({
+    productId: s.productId,
+    runId: s.runId,
+    taskId,
+    agentRole: role,
+    purpose: "agent",
+  });
+  const needsApproval = (s: WorkflowStateType, def: AnyAgentDefinition) => !!def.approval?.required && s.options.requireApprovals;
+
+  async function buildContext(s: WorkflowStateType, def: AnyAgentDefinition, task: TaskRow): Promise<AgentContext> {
+    const { workItem } = stage(s);
+    const [product, upstream, ceoFeedback] = await Promise.all([
+      loadProductSnapshot(deps.db, deps.budget, s.productId),
+      loadUpstream(store, AGENTS, def, s.productId, s.runId),
+      store.ceoFeedback(s.runId, def.role, task.id),
+    ]);
+    const revising = (s.verdict && !s.verdict.passed) || s.decision?.status === "rejected";
+    return {
+      product,
+      run: { id: s.runId, goal: s.goal, options: s.options },
+      upstream,
+      workItem,
+      memories: [],
+      ceoFeedback,
+      previousAttempt: revising && task.output && s.verdict ? { output: task.output, verdict: s.verdict } : null,
+      research: (task.input.research as AgentContext["research"]) ?? null,
+    };
+  }
+
+  async function prepare(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    const { role, def, workItem } = stage(s);
+    await store.assertRunActive(s.runId, `${role}:prepare`);
+    if (role === "dev" && !workItem) {
+      await events.emit({ productId: s.productId, runId: s.runId, agentRole: role, type: "stage.skipped", message: "No work items from the CTO; skipping Dev stage" });
+      return { taskId: null };
+    }
+    const upstream = await loadUpstream(store, AGENTS, def, s.productId, s.runId);
+    const missing = def.requires.filter((r) => !upstream[r]);
+    if (missing.length) {
+      throw new AppError(`${def.title} requires approved work from: ${missing.join(", ")}`, "missing_upstream", 409);
+    }
+    const task = await store.ensureTask({
+      runId: s.runId,
+      productId: s.productId,
+      agentRole: role,
+      workItemKey: workItem?.id ?? "main",
+      title: workItem ? `${def.title}: ${workItem.title}` : `${def.title}: ${s.goal}`,
+      description: workItem?.description ?? def.description,
+      requiresApproval: needsApproval(s, def),
+      maxAttempts: s.options.maxAttemptsPerStage,
+      input: workItem ? { workItem } : {},
+    });
+    if (task.status !== "completed") {
+      await store.updateTask(task.id, { status: "running", startedAt: task.startedAt ?? new Date() });
+      await events.emit({
+        productId: s.productId,
+        runId: s.runId,
+        taskId: task.id,
+        agentRole: role,
+        type: "stage.started",
+        message: `${def.title} started${workItem ? ` work item ${workItem.id}` : ""}`,
+      });
+    }
+    return { taskId: task.id, attempt: 0, round: 0, verdict: null, decision: null, approvalId: null, recalledMemoryIds: [] };
+  }
+
+  async function act(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    const { role, def } = stage(s);
+    await store.assertRunActive(s.runId, `${role}:act`);
+    const task = await store.getTask(s.taskId!);
+    const ctx = await buildContext(s, def, task);
+    const attr = attribution(s, role, task.id);
+
+    // Live evidence is gathered once per task and reused across attempts (cost control).
+    if (def.webResearch && !task.input.research) {
+      const research = (await executor.research(def, ctx, attr)) ?? {
+        dossier: "Live web research is disabled for this deployment. Do not cite any URLs; mark evidence as assumptions.",
+        sources: [],
+      };
+      await store.updateTask(task.id, { input: { ...task.input, research } });
+      ctx.research = research;
+    }
+
+    ctx.memories = await memory.recall({ productId: s.productId, agentRole: role, query: def.memoryQuery(ctx) });
+    await events.emit({
+      productId: s.productId,
+      runId: s.runId,
+      taskId: task.id,
+      agentRole: role,
+      type: "agent.acting",
+      message: `${def.title} working (attempt ${s.attempt + 1}${s.round ? `, revision round ${s.round}` : ""}) with ${ctx.memories.length} memories`,
+      data: { memoryIds: ctx.memories.map((m) => m.id) },
+    });
+
+    const { output } = await executor.act<Record<string, unknown>>(def, ctx, attr);
+    await store.updateTask(task.id, { output, attempts: task.attempts + 1, status: "in_review" });
+    return {
+      attempt: s.attempt + 1,
+      recalledMemoryIds: [...new Set([...s.recalledMemoryIds, ...ctx.memories.map((m) => m.id)])],
+    };
+  }
+
+  async function review(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    const { role, def } = stage(s);
+    await store.assertRunActive(s.runId, `${role}:review`);
+    const task = await store.getTask(s.taskId!);
+    const ctx = await buildContext(s, def, task);
+    const verdict = await executor.review(def, ctx, task.output, s.attempt, attribution(s, role, task.id));
+    await store.appendReview(task.id, { ...verdict, round: s.round });
+    await events.emit({
+      productId: s.productId,
+      runId: s.runId,
+      taskId: task.id,
+      agentRole: role,
+      type: verdict.passed ? "review.passed" : "review.failed",
+      message: verdict.passed
+        ? `${def.title} passed review (${verdict.weightedScore}/10)`
+        : `${def.title} failed ${verdict.source === "validation" ? "validation" : `review (${verdict.weightedScore}/10)`}: ${verdict.blockingIssues[0] ?? verdict.summary}`,
+      data: { weightedScore: verdict.weightedScore, source: verdict.source, attempt: s.attempt },
+    });
+    return { verdict };
+  }
+
+  function routeAfterReview(s: WorkflowStateType): string {
+    const { def } = stage(s);
+    if (s.verdict?.passed) return needsApproval(s, def) ? NODES.requestApproval : NODES.learn;
+    return s.attempt < s.options.maxAttemptsPerStage ? NODES.act : NODES.requestApproval;
+  }
+
+  async function requestApproval(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    const { role, def, workItem } = stage(s);
+    await store.assertRunActive(s.runId, `${role}:request_approval`);
+    const task = await store.getTask(s.taskId!);
+    const verdict = s.verdict!;
+    const escalation = !verdict.passed;
+    const summary = def.summarize(task.output);
+    const approval = await store.createApproval({
+      dedupeKey: `${task.id}:r${s.round}:a${s.attempt}`,
+      productId: s.productId,
+      runId: s.runId,
+      taskId: task.id,
+      type: escalation ? "escalation" : def.approval!.type,
+      requestedBy: role,
+      title: escalation ? `Escalation — ${def.title} could not pass review after ${s.attempt} attempts` : summary.title,
+      summary: escalation
+        ? `${verdict.summary} Approve to accept the latest draft as-is, or reject with guidance to try again.`
+        : summary.summary,
+      payload: {
+        highlights: summary.highlights,
+        markdown: def.render(task.output),
+        workItem,
+        escalation,
+        review: {
+          weightedScore: verdict.weightedScore,
+          passed: verdict.passed,
+          summary: verdict.summary,
+          blockingIssues: verdict.blockingIssues,
+          requiredChanges: verdict.requiredChanges,
+          strengths: verdict.strengths,
+        },
+      },
+      amountUsd: def.requestedBudgetUsd?.(task.output) ?? null,
+    });
+    await store.setTaskStatus(task.id, "awaiting_approval");
+    await store.updateRun(s.runId, { status: "paused", currentNode: `${role}:await_approval` });
+    await events.emit({
+      productId: s.productId,
+      runId: s.runId,
+      taskId: task.id,
+      agentRole: role,
+      type: "approval.requested",
+      message: `CEO approval requested: ${approval.title}`,
+      data: { approvalId: approval.id, type: approval.type },
+    });
+    return { approvalId: approval.id };
+  }
+
+  async function awaitApproval(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    // Pauses the graph here. Nothing runs before interrupt(), because the node restarts on resume.
+    interrupt({ approvalId: s.approvalId });
+    const { role } = stage(s);
+    const approval = await store.getApproval(s.approvalId!);
+    if (approval.status === "pending") throw new AppError(`Approval ${approval.id} is still pending`, "approval_pending", 409);
+    await store.assertRunActive(s.runId, `${role}:await_approval`);
+    const decision = { status: approval.status === "approved" ? ("approved" as const) : ("rejected" as const), note: approval.decisionNote };
+    if (decision.status === "rejected") {
+      await store.setTaskStatus(s.taskId!, "running");
+      return { decision, attempt: 0, round: s.round + 1 };
+    }
+    return { decision };
+  }
+
+  async function learn(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    const { role, def, workItem } = stage(s);
+    await store.assertRunActive(s.runId, `${role}:learn`);
+    const task = await store.getTask(s.taskId!);
+    const product = await loadProductSnapshot(deps.db, deps.budget, s.productId);
+    const output = task.output!;
+    const summary = def.summarize(output);
+    const verdict = s.verdict;
+
+    const artifact = await store.saveArtifact({
+      productId: s.productId,
+      taskId: task.id,
+      type: def.artifactType,
+      // Stable title → versions accumulate across runs (PRD v1, v2, …).
+      title: workItem ? `${def.title} · ${workItem.id}` : `${def.title} · ${product.name}`,
+      content: def.render(output),
+      data: output,
+      metadata: {
+        summaryTitle: summary.title,
+        summary: summary.summary,
+        highlights: summary.highlights,
+        weightedScore: verdict?.weightedScore ?? null,
+        attempts: task.attempts,
+        revisionRounds: s.round,
+        approvalId: s.approvalId,
+        runId: s.runId,
+      },
+    });
+    await store.updateTask(task.id, { status: "completed", completedAt: new Date() });
+
+    await recordLearnings(s, def, task, product.name).catch((err) => log.warn({ err, taskId: task.id }, "failed to record learnings"));
+
+    await events.emit({
+      productId: s.productId,
+      runId: s.runId,
+      taskId: task.id,
+      agentRole: role,
+      type: "stage.completed",
+      message: `${def.title} completed: ${summary.title} (v${artifact.version})`,
+      data: { artifactId: artifact.id, version: artifact.version },
+    });
+
+    const update: WorkflowUpdate = {
+      completed: [
+        { role, workItemKey: workItem?.id ?? "main", artifactId: artifact.id, title: summary.title, weightedScore: verdict?.weightedScore ?? 0, attempts: task.attempts },
+      ],
+    };
+    if (def.producesWorkItems) {
+      update.devQueue = def.producesWorkItems(output).slice(0, s.options.maxDevWorkItems);
+      update.devIndex = 0;
+    }
+    return update;
+  }
+
+  /** Turns the stage's history into organizational memory (the self-improvement loop). */
+  async function recordLearnings(s: WorkflowStateType, def: AnyAgentDefinition, task: TaskRow, productName: string) {
+    const reviews = (await store.getTask(task.id)).reviews as unknown as CriticVerdict[];
+    const jobs: Array<Promise<unknown>> = [];
+
+    // Studio memory: generalizable lessons the critic identified for this agent role.
+    for (const lesson of new Set(reviews.flatMap((r) => r.lessonsForAgent ?? []))) {
+      jobs.push(memory.remember({ scope: "studio", productId: null, agentRole: def.role, kind: "lesson", content: lesson, tags: ["critic"], sourceTaskId: task.id, outcomeScore: 0.2 }));
+    }
+    // Product memory: why earlier drafts were rejected (the "past mistakes" agents must not repeat).
+    for (const r of reviews.filter((r) => !r.passed && r.source === "critic" && r.requiredChanges.length)) {
+      jobs.push(
+        memory.remember({
+          scope: "product",
+          productId: s.productId,
+          agentRole: def.role,
+          kind: "mistake",
+          content: `A ${def.title} draft for ${productName} was rejected in review: ${r.requiredChanges.slice(0, 4).join("; ")}`,
+          tags: ["review-rejection"],
+          sourceTaskId: task.id,
+          outcomeScore: -0.3,
+        }),
+      );
+    }
+    // Product memory: binding CEO preferences expressed through rejections.
+    for (const note of await store.ceoFeedback(s.runId, def.role, task.id)) {
+      jobs.push(
+        memory.remember({ scope: "product", productId: s.productId, agentRole: def.role, kind: "insight", content: `CEO direction for ${def.title} work on ${productName}: ${note}`, tags: ["ceo-feedback"], sourceTaskId: task.id, outcomeScore: 0.4 }),
+      );
+    }
+    // Product memory: domain knowledge distilled from the accepted artifact.
+    for (const insight of def.insights(task.output)) {
+      jobs.push(memory.remember({ scope: "product", productId: s.productId, agentRole: null, kind: insight.kind, content: insight.content, tags: insight.tags, sourceTaskId: task.id, outcomeScore: 0.1 }));
+    }
+    // Outcome-based reinforcement of the memories that were in context.
+    const firstTimeRight = task.attempts === 1 && s.round === 0;
+    const delta = firstTimeRight ? 0.1 : s.round > 0 ? -0.1 : -0.03;
+    jobs.push(memory.reinforce(s.recalledMemoryIds, delta));
+
+    const results = await Promise.allSettled(jobs);
+    const failed = results.filter((r) => r.status === "rejected");
+    if (failed.length) log.warn({ failed: failed.length, taskId: task.id }, "some memories could not be stored");
+  }
+
+  function advance(s: WorkflowStateType): WorkflowUpdate {
+    const role = s.pipeline[s.stageIndex];
+    if (role === "dev" && s.devIndex + 1 < s.devQueue.length) return { devIndex: s.devIndex + 1, taskId: null };
+    return { stageIndex: s.stageIndex + 1, devIndex: 0, taskId: null };
+  }
+
+  async function finalize(s: WorkflowStateType): Promise<WorkflowUpdate> {
+    await store.updateRun(s.runId, { status: "completed", currentNode: null, finishedAt: new Date() });
+    const spent = await deps.budget.runSpendUsd(s.runId);
+    await events.emit({
+      productId: s.productId,
+      runId: s.runId,
+      type: "run.completed",
+      message: `Run completed: ${s.completed.length} stage outputs, $${spent.toFixed(2)} spent`,
+      data: { completed: s.completed, spentUsd: spent },
+    });
+    return {};
+  }
+
+  return new StateGraph(WorkflowState)
+    .addNode(NODES.prepare, prepare)
+    .addNode(NODES.act, act)
+    .addNode(NODES.review, review)
+    .addNode(NODES.requestApproval, requestApproval)
+    .addNode(NODES.awaitApproval, awaitApproval)
+    .addNode(NODES.learn, learn)
+    .addNode(NODES.advance, advance)
+    .addNode(NODES.finalize, finalize)
+    .addEdge(START, NODES.prepare)
+    .addConditionalEdges(NODES.prepare, async (s) => {
+      if (!s.taskId) return NODES.advance;
+      // Resumed after a crash on an already finished task: go straight to (idempotent) learn.
+      return (await store.getTask(s.taskId)).status === "completed" ? NODES.learn : NODES.act;
+    }, [NODES.act, NODES.learn, NODES.advance])
+    .addEdge(NODES.act, NODES.review)
+    .addConditionalEdges(NODES.review, routeAfterReview, [NODES.act, NODES.requestApproval, NODES.learn])
+    .addEdge(NODES.requestApproval, NODES.awaitApproval)
+    .addConditionalEdges(NODES.awaitApproval, (s) => (s.decision?.status === "approved" ? NODES.learn : NODES.act), [NODES.learn, NODES.act])
+    .addEdge(NODES.learn, NODES.advance)
+    .addConditionalEdges(NODES.advance, (s) => (s.stageIndex < s.pipeline.length ? NODES.prepare : NODES.finalize), [NODES.prepare, NODES.finalize])
+    .addEdge(NODES.finalize, END)
+    .compile({ checkpointer });
+}
+
+export type WorkflowGraph = ReturnType<typeof buildWorkflowGraph>;

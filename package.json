@@ -1,0 +1,25 @@
+{
+  "name": "venture-studio-os",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:generate": "pnpm --filter @vsos/db db:generate",
+    "db:migrate": "pnpm --filter @vsos/shared build && pnpm --filter @vsos/db db:migrate",
+    "db:seed": "pnpm --filter @vsos/db db:seed",
+    "db:studio": "pnpm --filter @vsos/db db:studio"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.3",
+    "typescript": "^7.0.2"
+  }
+}

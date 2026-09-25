@@ -1,0 +1,921 @@
+import type { Evidence } from "../common.js";
+import { FIXTURE_IDS } from "../contracts.js";
+import type { AgentContext } from "../types.js";
+import type { PrdOutput, Requirement } from "./schema.js";
+
+const [GROWTH_ENGINEER, HEAD_OF_GROWTH] = FIXTURE_IDS.personas;
+const [PP_FLICKER, PP_EFFORT, PP_SLOW_ROLLOUT, PP_UNTRUSTWORTHY] = FIXTURE_IDS.painPoints;
+const [REQ_EDGE, REQ_BUILDER, REQ_AI_VARIANTS, REQ_STATS, REQ_DASHBOARD, REQ_AUTO_PR] = FIXTURE_IDS.requirements;
+const [US_LAUNCH, US_REVIEW, US_SHIP] = FIXTURE_IDS.userStories;
+const [SM_EXPERIMENTS, SM_TIME_TO_SHIP, SM_LATENCY] = FIXTURE_IDS.successMetrics;
+const SM_NORTH_STAR = "sm-winners-shipped-per-customer";
+const SM_REVERT_RATE = "sm-winner-pr-revert-rate";
+const SM_SRM_RATE = "sm-srm-flagged-experiment-rate";
+
+const REACH_UNIT = "customer accounts per quarter";
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+function rice(reach: number, impact: number, confidence: number, effortPersonWeeks: number): Requirement["rice"] {
+  return { reach, reachUnit: REACH_UNIT, impact, confidence, effortPersonWeeks, score: r1((reach * impact * confidence) / effortPersonWeeks) };
+}
+
+export function mockPrd(ctx: AgentContext): PrdOutput {
+  const sources = ctx.research?.sources ?? [];
+  const hasResearch = !!ctx.upstream.researcher;
+  const cite = (index: number, claim: string, confidence: Evidence["confidence"]): Evidence => {
+    const s = sources[index];
+    return s
+      ? { claim, sourceUrl: s.url, quote: s.quote ?? null, isAssumption: false, confidence }
+      : { claim, sourceUrl: null, quote: null, isAssumption: true, confidence: "low" };
+  };
+
+  const requirements: Requirement[] = [
+    {
+      id: REQ_EDGE!,
+      title: "Flicker-free edge variant assignment",
+      description:
+        "Visitors are deterministically bucketed into experiment variants at the CDN edge and receive the variant's HTML on the first response, so no original content is ever shown before the variant. Assignment is sticky per visitor across sessions and devices sharing the same first-party id, respects traffic allocation and targeting rules, and fails open to the control experience.",
+      priority: "must",
+      category: "functional",
+      rationale:
+        "Flicker and page-weight cost of client-side tools is the primary pain (pp-client-side-flicker) and the core differentiator in the positioning; without it OptiFlow is another client-side tool.",
+      painPointIds: [PP_FLICKER!],
+      personaIds: [GROWTH_ENGINEER!, HEAD_OF_GROWTH!],
+      acceptanceCriteria: [
+        {
+          id: "ac-edge-assignment-no-flicker",
+          given: "a running experiment with a 50/50 split on a page served through the OptiFlow edge worker",
+          when: "a new visitor requests the page",
+          then: "the first HTML byte already contains the assigned variant and no client-side DOM swap occurs (0 layout shifts attributable to OptiFlow in a Lighthouse trace)",
+        },
+        {
+          id: "ac-edge-assignment-sticky",
+          given: "a visitor previously assigned to variant B with a valid first-party id cookie",
+          when: "the visitor returns within the experiment's lifetime",
+          then: "the visitor receives variant B in 100% of 10,000 simulated repeat requests",
+        },
+        {
+          id: "ac-edge-assignment-latency",
+          given: "a load of 5,000 requests per second per point of presence",
+          when: "variant assignment executes",
+          then: "added edge latency is p50 < 2ms and p99 < 10ms measured by edge-side timing",
+        },
+        {
+          id: "ac-edge-assignment-fail-open",
+          given: "the experiment configuration cannot be read from the edge cache or control API",
+          when: "a visitor requests the page",
+          then: "the control experience is served within the normal origin latency and an assignment_failed metric is emitted; no 5xx is returned",
+        },
+      ],
+      dependsOn: [REQ_BUILDER!],
+      metricIds: [SM_LATENCY!, SM_EXPERIMENTS!],
+      rice: rice(40, 3, 0.8, 8),
+    },
+    {
+      id: REQ_BUILDER!,
+      title: "Experiment builder",
+      description:
+        "Users create an experiment by choosing a URL pattern, defining a hypothesis, a primary metric and guardrail metrics, variants (manual edits or AI-generated), traffic allocation, targeting (device, geography, new vs returning) and a minimum detectable effect. The builder computes required sample size and estimated duration before launch and blocks launch while configuration is invalid.",
+      priority: "must",
+      category: "functional",
+      rationale:
+        "Launching tests without waiting on a sprint is the first job-to-be-done and addresses pp-variant-implementation-effort; the pre-launch power calculation is the first defence against untrustworthy results (pp-untrustworthy-results).",
+      painPointIds: [PP_EFFORT!, PP_UNTRUSTWORTHY!],
+      personaIds: [GROWTH_ENGINEER!, HEAD_OF_GROWTH!],
+      acceptanceCriteria: [
+        {
+          id: "ac-builder-launch",
+          given: "a user with Editor role and a connected site",
+          when: "they complete URL pattern, hypothesis, primary metric, two variants and a 50/50 allocation and press Launch",
+          then: "the experiment status becomes Running and edge assignment starts within 60 seconds",
+        },
+        {
+          id: "ac-builder-power",
+          given: "a baseline conversion rate, a minimum detectable effect and a traffic estimate",
+          when: "the user reviews the experiment",
+          then: "required sample size per variant and estimated duration in days are shown, computed at alpha 0.05 and power 0.8",
+        },
+        {
+          id: "ac-builder-validation",
+          given: "an experiment without a primary metric or whose allocations do not sum to 100%",
+          when: "the user presses Launch",
+          then: "launch is blocked and each invalid field shows a specific error message",
+        },
+      ],
+      dependsOn: [],
+      metricIds: [SM_EXPERIMENTS!],
+      rice: rice(40, 2, 0.8, 5),
+    },
+    {
+      id: REQ_AI_VARIANTS!,
+      title: "AI-generated hypotheses and variants",
+      description:
+        "Given a page URL and a goal, the AI proposes up to 5 ranked hypotheses with rationale and generates variant changes (copy, layout, CTA) as reviewable diffs against the page. Users can accept, edit or discard each suggestion; nothing is launched without explicit human approval.",
+      priority: "should",
+      category: "functional",
+      rationale:
+        "Reduces variant implementation effort (pp-variant-implementation-effort) and is a differentiator, but experiments can launch with manual variants, so the release is viable without it; confidence is lower because output quality is unproven.",
+      painPointIds: [PP_EFFORT!],
+      personaIds: [HEAD_OF_GROWTH!, GROWTH_ENGINEER!],
+      acceptanceCriteria: [
+        {
+          id: "ac-ai-variants-suggest",
+          given: "a public page URL and a selected goal metric",
+          when: "the user requests suggestions",
+          then: "3-5 hypotheses with rationale and a generated variant diff are returned within 30 seconds (p95)",
+        },
+        {
+          id: "ac-ai-variants-human-gate",
+          given: "an AI-generated variant",
+          when: "the user has not explicitly accepted it",
+          then: "the variant cannot be included in a launched experiment",
+        },
+      ],
+      dependsOn: [REQ_BUILDER!],
+      metricIds: [SM_EXPERIMENTS!],
+      rice: rice(30, 1, 0.5, 6),
+    },
+    {
+      id: REQ_STATS!,
+      title: "Trustworthy statistics engine",
+      description:
+        "Results are computed with sequential testing (always-valid confidence intervals) so users may check results at any time without inflating false positives, with CUPED variance reduction where pre-period data exists, and automatic sample-ratio-mismatch (SRM) detection that flags and freezes decisions on affected experiments.",
+      priority: "must",
+      category: "functional",
+      rationale:
+        "Untrustworthy results (pp-untrustworthy-results) are the Head of Growth's objection 'statistical rigor'; auto-shipping a false winner would destroy trust in the whole product.",
+      painPointIds: [PP_UNTRUSTWORTHY!],
+      personaIds: [HEAD_OF_GROWTH!, GROWTH_ENGINEER!],
+      acceptanceCriteria: [
+        {
+          id: "ac-stats-false-positive",
+          given: "1,000 simulated A/A experiments evaluated continuously",
+          when: "results are checked after every 1,000 visitors",
+          then: "no more than 5% of experiments ever declare a significant winner at alpha 0.05",
+        },
+        {
+          id: "ac-stats-srm",
+          given: "an experiment configured 50/50 whose observed split deviates with chi-square p < 0.001",
+          when: "results are recomputed",
+          then: "the experiment is flagged SRM, winner declaration is disabled and owners are notified within 15 minutes",
+        },
+        {
+          id: "ac-stats-freshness",
+          given: "a running experiment",
+          when: "new exposure and conversion events arrive",
+          then: "results reflect them within 15 minutes",
+        },
+      ],
+      dependsOn: [REQ_EDGE!],
+      metricIds: [SM_SRM_RATE, SM_TIME_TO_SHIP!],
+      rice: rice(40, 2, 0.8, 6),
+    },
+    {
+      id: REQ_DASHBOARD!,
+      title: "Results dashboard and winner declaration",
+      description:
+        "Per experiment, show exposures, conversions, lift with confidence interval, probability of improvement, guardrail status and SRM status in plain language, plus an explicit decision: winner, no difference, or keep running. Users with Approver role can declare a winner, which starts the ship-winner flow.",
+      priority: "must",
+      category: "functional",
+      rationale:
+        "Heads of Growth must prove revenue impact and act quickly (pp-slow-winner-rollout); plain-language statistics follow the brand rule 'explain statistics plainly'.",
+      painPointIds: [PP_SLOW_ROLLOUT!, PP_UNTRUSTWORTHY!],
+      personaIds: [HEAD_OF_GROWTH!, GROWTH_ENGINEER!],
+      acceptanceCriteria: [
+        {
+          id: "ac-dashboard-summary",
+          given: "an experiment with results",
+          when: "an Approver opens the results page",
+          then: "lift, 95% interval, guardrail status, SRM status and a recommended decision are visible without scrolling at 1280x800",
+        },
+        {
+          id: "ac-dashboard-declare",
+          given: "an experiment whose primary metric is significant and no guardrail is breached",
+          when: "the Approver declares the winner",
+          then: "the experiment moves to Decided, traffic is held at the winner and a ship-winner job is queued within 1 minute",
+        },
+        {
+          id: "ac-dashboard-guardrail-block",
+          given: "an experiment with a breached guardrail or SRM flag",
+          when: "a user attempts to declare a winner",
+          then: "the action is blocked with an explanation of which check failed",
+        },
+      ],
+      dependsOn: [REQ_STATS!],
+      metricIds: [SM_TIME_TO_SHIP!, SM_NORTH_STAR],
+      rice: rice(40, 2, 0.8, 4),
+    },
+    {
+      id: REQ_AUTO_PR!,
+      title: "Automated pull request for winning variants",
+      description:
+        "When a winner is declared, OptiFlow opens a pull request in the customer's GitHub repository that hard-codes the winning variant and removes experiment scaffolding, links the experiment results, and only marks the PR ready for review after the customer's CI passes. Merging remains a human decision.",
+      priority: "must",
+      category: "functional",
+      rationale:
+        "Slow winner rollout (pp-slow-winner-rollout) is the gap no competitor closes; it is the product's most distinctive promise and the basis of the north-star metric.",
+      painPointIds: [PP_SLOW_ROLLOUT!, PP_EFFORT!],
+      personaIds: [GROWTH_ENGINEER!],
+      acceptanceCriteria: [
+        {
+          id: "ac-auto-pr-open",
+          given: "a declared winner on a site whose repository is connected via the OptiFlow GitHub App",
+          when: "the ship-winner job runs",
+          then: "a pull request with the variant change, removed scaffolding and a link to results is opened within 10 minutes",
+        },
+        {
+          id: "ac-auto-pr-ci-gate",
+          given: "an opened winner pull request",
+          when: "the customer's CI fails",
+          then: "the PR stays in draft, the failure is summarised on the experiment page and the owner is notified",
+        },
+        {
+          id: "ac-auto-pr-scope",
+          given: "the GitHub App installation",
+          when: "OptiFlow accesses the repository",
+          then: "it uses only contents:write and pull_requests:write on selected repositories and never pushes to the default branch",
+        },
+      ],
+      dependsOn: [REQ_DASHBOARD!],
+      metricIds: [SM_TIME_TO_SHIP!, SM_NORTH_STAR, SM_REVERT_RATE],
+      rice: rice(35, 3, 0.5, 8),
+    },
+  ];
+
+  return {
+    title: "OptiFlow AI — MVP Product Requirements",
+    version: "1.0",
+    status: "in_review",
+    executiveSummary:
+      "Growth teams run too few experiments because client-side testing tools cause flicker, each variant costs engineering time, and winners wait weeks to be hard-coded. OptiFlow AI's MVP targets growth engineers and heads of growth at 50-1000 person companies with three promises: flicker-free assignment at the edge, trustworthy sequential statistics with SRM guardrails, and winners shipped as CI-verified pull requests. AI-generated variants are included as a 'should' to reduce effort but are not required for viability. The release is phased: a private alpha with 5 design partners proving edge assignment and statistics, a public beta adding auto-PR and AI variants, then GA hardening. Success is measured by winning experiments shipped per customer per month (north star), with edge latency p99 < 10ms and winner-PR revert rate as guardrail and counter metrics.",
+    inputBasis: {
+      researchAvailable: hasResearch,
+      summary: hasResearch
+        ? "Built on the Researcher's report (personas, pain points, competitors), the OptiFlow product profile, and the provided research sources."
+        : "Built on the OptiFlow product profile only; no research artifact was available, so evidence is marked as assumption.",
+      limitations: [
+        "No customer interviews or usage data yet; all baselines are to be established during private alpha.",
+        "Pricing willingness-to-pay is unvalidated.",
+        "Edge platform coverage beyond Cloudflare Workers and Vercel Edge is unknown.",
+      ],
+    },
+    problem: {
+      statement:
+        "Growth teams that want to learn from experiments every week are slowed by testing tools that degrade page performance, by engineering effort to build every variant, and by manual follow-up to ship winners, so they run few experiments and realise gains late.",
+      affectedPersonaIds: [GROWTH_ENGINEER!, HEAD_OF_GROWTH!],
+      painPointIds: [PP_FLICKER!, PP_EFFORT!, PP_SLOW_ROLLOUT!, PP_UNTRUSTWORTHY!],
+      evidence: [
+        cite(0, "Client-side testing tools cause visible flicker for end users.", "medium"),
+        cite(1, "Implementing experiment variants consumes engineering time.", "medium"),
+        cite(2, "Rendering variants at the edge removes flicker.", "medium"),
+        {
+          claim: "Winning variants typically wait weeks in the backlog before being hard-coded.",
+          sourceUrl: null,
+          quote: null,
+          isAssumption: true,
+          confidence: "low",
+        },
+      ],
+      costOfProblem:
+        "Assumption to validate in alpha: 1-3 engineer-days per variant implementation and cleanup, 2-6 weeks from significant result to shipped winner, and measurable LCP/CLS regressions from client-side snippets that can offset the conversion gains being tested.",
+      whyNow:
+        "Edge runtimes (Cloudflare Workers, Vercel Edge) now allow per-request HTML rewriting with single-digit-millisecond overhead, and LLMs can generate and modify front-end code reliably enough to propose reviewable pull requests.",
+      currentAlternatives: [
+        "Client-side visual editors (Optimizely, VWO) with anti-flicker snippets",
+        "Feature-flag platforms with experimentation (LaunchDarkly, Statsig, GrowthBook) that require engineers to code every variant",
+        "In-house split testing via middleware and spreadsheets",
+        "Not experimenting and shipping on opinion",
+      ],
+    },
+    goals: [
+      { id: "goal-experiment-velocity", description: "Customers run materially more experiments per month than with their previous tool.", metricIds: [SM_EXPERIMENTS!] },
+      { id: "goal-fast-winner-rollout", description: "Winning variants reach production within days, not weeks.", metricIds: [SM_TIME_TO_SHIP!, SM_NORTH_STAR] },
+      { id: "goal-zero-performance-cost", description: "Experimentation adds no user-visible performance cost.", metricIds: [SM_LATENCY!] },
+      { id: "goal-trusted-results", description: "Decisions are made on statistically valid results only.", metricIds: [SM_SRM_RATE, SM_REVERT_RATE] },
+    ],
+    nonGoals: [
+      {
+        id: "ng-native-mobile",
+        description: "Native iOS/Android app experimentation.",
+        rationale: "Edge HTML rewriting does not apply to native apps; target personas are web growth teams.",
+        revisitTrigger: "More than 30% of qualified leads request mobile experiments.",
+      },
+      {
+        id: "ng-feature-flag-platform",
+        description: "General-purpose feature flag management (kill switches, entitlements).",
+        rationale: "Crowded category (LaunchDarkly, Statsig, GrowthBook); dilutes the experimentation focus.",
+        revisitTrigger: "Design partners block adoption because they need flags and experiments in one tool.",
+      },
+      {
+        id: "ng-auto-merge",
+        description: "Merging winner pull requests without human approval.",
+        rationale: "Trust in AI-generated code is a stated objection; humans stay in control of production.",
+        revisitTrigger: "Winner-PR revert rate below 2% for two consecutive quarters and customer demand.",
+      },
+      {
+        id: "ng-non-github-scm",
+        description: "GitLab and Bitbucket pull requests.",
+        rationale: "GitHub covers the initial ICP; each SCM integration is significant effort.",
+        revisitTrigger: "More than 20% of waitlist accounts use another SCM.",
+      },
+      {
+        id: "ng-enterprise-sso",
+        description: "SAML SSO, SCIM and custom contracts.",
+        rationale: "Product-led motion targets mid-market first.",
+        revisitTrigger: "Qualified enterprise deals above $30k ARR in pipeline.",
+      },
+    ],
+    targetPersonaIds: [GROWTH_ENGINEER!, HEAD_OF_GROWTH!],
+    positioning: {
+      forTarget: "Growth engineers and heads of growth at 50-1000 person web businesses",
+      who: "want to run more experiments without hurting site performance or waiting on engineering",
+      productName: "OptiFlow AI",
+      category: "an edge-native experimentation platform",
+      that: "runs flicker-free tests at the edge and ships the winner as a CI-verified pull request",
+      unlike: "client-side testing suites such as Optimizely and VWO, or flag-based tools like Statsig and GrowthBook that require coding every variant",
+      ourProduct: "closes the loop from hypothesis to merged winner with zero client-side weight and built-in statistical guardrails",
+      competitorIds: [...FIXTURE_IDS.competitors],
+    },
+    successMetrics: [
+      {
+        id: SM_NORTH_STAR,
+        name: "Winning experiments shipped per customer per month",
+        type: "north_star",
+        definition: "Experiments that reached a valid significant result (no SRM, no breached guardrail) and whose winner PR was merged, per active paying or design-partner account, per calendar month.",
+        formula: "count(winner_pr_merged) / count(distinct active accounts)",
+        baseline: null,
+        target: 2,
+        unit: "winners/account/month",
+        direction: "increase",
+        timeframe: "90 days after public beta",
+        measurementSource: "Product analytics warehouse (events joined to experiment records in Postgres)",
+        instrumentationEvents: ["winner_pr_merged", "experiment_launched"],
+      },
+      {
+        id: SM_EXPERIMENTS!,
+        name: "Experiments launched per customer per month",
+        type: "primary",
+        definition: "Experiments moved to Running status with at least 1,000 exposures, per active account per month; A/A tests excluded.",
+        formula: "count(experiment_launched where exposures >= 1000 and type != 'aa') / active accounts",
+        baseline: null,
+        target: 6,
+        unit: "experiments/account/month",
+        direction: "increase",
+        timeframe: "90 days after public beta",
+        measurementSource: "Product analytics warehouse",
+        instrumentationEvents: ["experiment_launched", "experiment_created"],
+      },
+      {
+        id: SM_TIME_TO_SHIP!,
+        name: "Median time from winner declared to winner merged",
+        type: "primary",
+        definition: "Median elapsed time between winner_declared and winner_pr_merged for experiments decided in the period.",
+        formula: "median(winner_pr_merged.ts - winner_declared.ts)",
+        baseline: null,
+        target: 3,
+        unit: "days",
+        direction: "decrease",
+        timeframe: "By end of public beta",
+        measurementSource: "Product analytics warehouse + GitHub webhook events",
+        instrumentationEvents: ["winner_declared", "winner_pr_opened", "winner_pr_merged"],
+      },
+      {
+        id: SM_LATENCY!,
+        name: "Edge assignment latency p99",
+        type: "guardrail",
+        definition: "99th percentile of time added by the OptiFlow edge worker per request, across all PoPs, per day.",
+        formula: "p99(variant_assigned.assignment_ms)",
+        baseline: null,
+        target: 10,
+        unit: "ms",
+        direction: "maintain_below",
+        timeframe: "Continuously from private alpha",
+        measurementSource: "Edge worker timing metrics (sampled 1%) in the observability stack",
+        instrumentationEvents: ["variant_assigned"],
+      },
+      {
+        id: SM_SRM_RATE,
+        name: "Share of experiments flagged for SRM",
+        type: "guardrail",
+        definition: "Percentage of running experiments with a sample ratio mismatch flag (chi-square p < 0.001) in the period.",
+        formula: "count(distinct srm_detected.experiment_id) / count(distinct running experiments) * 100",
+        baseline: null,
+        target: 2,
+        unit: "%",
+        direction: "maintain_below",
+        timeframe: "Continuously from private alpha",
+        measurementSource: "Stats engine output tables",
+        instrumentationEvents: ["srm_detected", "experiment_launched"],
+      },
+      {
+        id: SM_REVERT_RATE,
+        name: "Winner PR revert rate",
+        type: "counter",
+        definition: "Percentage of merged winner PRs reverted within 30 days of merge; catches shipping volume at the expense of quality.",
+        formula: "count(winner_pr_reverted within 30d) / count(winner_pr_merged) * 100",
+        baseline: null,
+        target: 5,
+        unit: "%",
+        direction: "maintain_below",
+        timeframe: "Rolling 90 days from public beta",
+        measurementSource: "GitHub webhook events",
+        instrumentationEvents: ["winner_pr_merged", "winner_pr_reverted"],
+      },
+    ],
+    requirements,
+    userStories: [
+      {
+        id: US_LAUNCH!,
+        personaId: GROWTH_ENGINEER!,
+        asA: "growth engineer with a conversion idea",
+        iWant: "to configure and launch an edge experiment with AI-suggested or manual variants in under 30 minutes",
+        soThat: "we learn this week without a sprint and without hurting Core Web Vitals",
+        requirementIds: [REQ_BUILDER!, REQ_EDGE!, REQ_AI_VARIANTS!],
+        acceptanceCriteria: [
+          "An experiment can be launched end to end in under 30 minutes by a first-time user in usability testing (median of 5 users)",
+          "The launched page shows no flicker and no new client-side script",
+          "Sample size and estimated duration are shown before launch",
+        ],
+        priority: "must",
+      },
+      {
+        id: US_REVIEW!,
+        personaId: HEAD_OF_GROWTH!,
+        asA: "head of growth accountable for revenue impact",
+        iWant: "to see in plain language whether a variant won, with guardrail and SRM checks",
+        soThat: "I can make a confident decision and explain it to leadership",
+        requirementIds: [REQ_STATS!, REQ_DASHBOARD!],
+        acceptanceCriteria: [
+          "The results page states a recommended decision and the reason in one sentence",
+          "Winner declaration is impossible while SRM or a guardrail breach is flagged",
+        ],
+        priority: "must",
+      },
+      {
+        id: US_SHIP!,
+        personaId: GROWTH_ENGINEER!,
+        asA: "growth engineer owning the codebase",
+        iWant: "the winning variant delivered as a CI-verified pull request with experiment scaffolding removed",
+        soThat: "the gain reaches production in days and no experiment debt remains",
+        requirementIds: [REQ_AUTO_PR!, REQ_DASHBOARD!],
+        acceptanceCriteria: [
+          "A PR is opened within 10 minutes of the winner being declared",
+          "The PR is only marked ready for review after CI passes",
+          "The PR description links to the experiment results",
+        ],
+        priority: "must",
+      },
+    ],
+    userFlows: [
+      {
+        id: "flow-launch-first-experiment",
+        name: "Launch first edge experiment",
+        personaId: GROWTH_ENGINEER!,
+        trigger: "User has connected a site and wants to test a change on a page",
+        requirementIds: [REQ_BUILDER!, REQ_AI_VARIANTS!, REQ_EDGE!],
+        steps: [
+          { order: 1, actor: "user", action: "Creates a new experiment and enters the page URL pattern and hypothesis", outcome: "Draft experiment saved" },
+          { order: 2, actor: "user", action: "Requests AI suggestions or edits the variant manually", outcome: "One or more variants with previews exist" },
+          { order: 3, actor: "user", action: "Selects primary and guardrail metrics, allocation and minimum detectable effect", outcome: "Sample size and estimated duration displayed" },
+          { order: 4, actor: "user", action: "Presses Launch", outcome: "Configuration validated and published" },
+          { order: 5, actor: "system", action: "Propagates configuration to edge PoPs", outcome: "Visitors are assigned within 60 seconds; status Running" },
+        ],
+        edgeCases: [
+          { condition: "Edge worker not yet installed on the site", expectedBehavior: "Launch disabled with a link to the install guide and a connection check" },
+          { condition: "AI suggestion request times out", expectedBehavior: "Show retry and continue with manual variant editing; no data lost" },
+          { condition: "Allocation does not sum to 100% or primary metric missing", expectedBehavior: "Inline validation errors; launch blocked" },
+          { condition: "Configuration propagation fails in some PoPs", expectedBehavior: "Those PoPs fail open to control; user sees a degraded-rollout warning" },
+        ],
+        successState: "Experiment Running with exposures appearing on the results page",
+      },
+      {
+        id: "flow-decide-and-ship-winner",
+        name: "Review results and ship the winner",
+        personaId: HEAD_OF_GROWTH!,
+        trigger: "Experiment reaches its planned sample size or the stats engine reports a significant result",
+        requirementIds: [REQ_STATS!, REQ_DASHBOARD!, REQ_AUTO_PR!],
+        steps: [
+          { order: 1, actor: "system", action: "Notifies owners that a decision is available", outcome: "Email / in-app notification sent" },
+          { order: 2, actor: "user", action: "Opens the results page and reviews lift, interval, guardrails and SRM status", outcome: "Recommended decision understood" },
+          { order: 3, actor: "user", action: "Declares the winner", outcome: "Traffic held at winner; ship-winner job queued" },
+          { order: 4, actor: "system", action: "Generates the code change and opens a draft PR in GitHub", outcome: "PR linked on the experiment page" },
+          { order: 5, actor: "third_party", action: "Customer CI runs on the PR", outcome: "CI result reported back" },
+          { order: 6, actor: "system", action: "Marks the PR ready for review when CI passes", outcome: "Engineer reviews and merges" },
+        ],
+        edgeCases: [
+          { condition: "SRM detected", expectedBehavior: "Declaration blocked; guidance to investigate assignment or tracking" },
+          { condition: "Customer CI fails", expectedBehavior: "PR stays draft; failure summary shown; owner can regenerate or take over manually" },
+          { condition: "GitHub App lacks access to the repository", expectedBehavior: "Actionable error with re-authorisation link; experiment stays Decided" },
+          { condition: "Winner PR is reverted after merge", expectedBehavior: "Revert recorded against the experiment and counted in the revert-rate metric" },
+        ],
+        successState: "Winner PR merged and the experiment archived as Shipped",
+      },
+    ],
+    nonFunctionalRequirements: [
+      {
+        id: "nfr-assignment-latency",
+        category: "performance",
+        title: "Edge assignment latency",
+        requirement: "Variant assignment and HTML rewriting add negligible latency.",
+        threshold: "p50 < 2ms, p99 < 10ms added per request at 5,000 rps per PoP",
+        measurement: "Edge-side timing on 1% of requests; pre-release load test per release",
+        priority: "must",
+        relatedRequirementIds: [REQ_EDGE!],
+      },
+      {
+        id: "nfr-edge-availability",
+        category: "availability",
+        title: "Edge path availability and fail-open",
+        requirement: "Customer pages must never fail because of OptiFlow.",
+        threshold: "99.99% monthly availability of the edge path; 100% fail-open to control on config or dependency errors",
+        measurement: "Synthetic checks from 10 regions every minute; chaos test of control-API outage per release",
+        priority: "must",
+        relatedRequirementIds: [REQ_EDGE!],
+      },
+      {
+        id: "nfr-control-plane-availability",
+        category: "reliability",
+        title: "Dashboard and API availability",
+        requirement: "The dashboard and control API are reliably available.",
+        threshold: "99.9% monthly availability; RPO 1 hour, RTO 4 hours",
+        measurement: "Uptime monitor and quarterly restore drill",
+        priority: "should",
+        relatedRequirementIds: [REQ_BUILDER!, REQ_DASHBOARD!],
+      },
+      {
+        id: "nfr-security-baseline",
+        category: "security",
+        title: "Application security and least privilege",
+        requirement: "Meet OWASP ASVS Level 2; GitHub App uses minimum scopes on selected repos only; secrets never stored in plaintext or logs.",
+        threshold: "0 open critical/high findings at release; tokens encrypted at rest (AES-256) and rotated",
+        measurement: "Automated SAST/dependency scans in CI; pre-beta penetration test",
+        priority: "must",
+        relatedRequirementIds: [REQ_AUTO_PR!],
+      },
+      {
+        id: "nfr-privacy-gdpr",
+        category: "privacy",
+        title: "GDPR / CCPA privacy by design",
+        requirement: "Assignment uses a random first-party id; no raw IP, email or other PII stored in events; DPA available; EU data stored in the EU on request.",
+        threshold: "0 PII fields in analytics events; data subject deletion completed within 30 days; event retention 13 months",
+        measurement: "Schema review of every event; quarterly privacy audit",
+        priority: "must",
+        relatedRequirementIds: [REQ_EDGE!, REQ_STATS!],
+      },
+      {
+        id: "nfr-accessibility",
+        category: "accessibility",
+        title: "Accessible dashboard",
+        requirement: "The dashboard conforms to WCAG 2.2 AA, including charts with text alternatives.",
+        threshold: "0 axe-core serious/critical violations; full keyboard operation of builder and results",
+        measurement: "axe-core in CI plus a manual screen-reader pass before GA",
+        priority: "must",
+        relatedRequirementIds: [REQ_BUILDER!, REQ_DASHBOARD!],
+      },
+      {
+        id: "nfr-scalability",
+        category: "scalability",
+        title: "Scale envelope for beta",
+        requirement: "Support the beta customer base without re-architecture.",
+        threshold: "200 accounts, 2,000 concurrent experiments, 50M assignments/day, 5,000 rps per PoP",
+        measurement: "Load test before public beta",
+        priority: "should",
+        relatedRequirementIds: [REQ_EDGE!, REQ_STATS!],
+      },
+      {
+        id: "nfr-observability",
+        category: "observability",
+        title: "Operational visibility",
+        requirement: "Every experiment's assignment, exposure and PR pipeline is traceable end to end.",
+        threshold: "Alerts within 5 minutes for assignment error rate > 0.1% or stats job lag > 30 minutes",
+        measurement: "Alert rules reviewed at each phase exit",
+        priority: "should",
+        relatedRequirementIds: [REQ_EDGE!, REQ_STATS!, REQ_AUTO_PR!],
+      },
+    ],
+    analyticsEvents: [
+      {
+        name: "experiment_created",
+        trigger: "Server, when a draft experiment is first saved",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "account_id", type: "id", description: "Customer account id", containsPii: false },
+          { name: "variant_source", type: "enum", description: "manual | ai | mixed", containsPii: false },
+        ],
+        metricIds: [SM_EXPERIMENTS!],
+      },
+      {
+        name: "experiment_launched",
+        trigger: "Server, when status changes to Running",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "account_id", type: "id", description: "Customer account id", containsPii: false },
+          { name: "variant_count", type: "number", description: "Number of variants including control", containsPii: false },
+          { name: "type", type: "enum", description: "ab | aa | multivariate", containsPii: false },
+        ],
+        metricIds: [SM_EXPERIMENTS!, SM_NORTH_STAR, SM_SRM_RATE],
+      },
+      {
+        name: "variant_assigned",
+        trigger: "Edge worker, on each assignment (1% sampled for timing)",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "variant_id", type: "id", description: "Assigned variant", containsPii: false },
+          { name: "visitor_hash", type: "string", description: "Salted hash of the random first-party id", containsPii: false },
+          { name: "assignment_ms", type: "number", description: "Time added by assignment and rewrite", containsPii: false },
+          { name: "pop", type: "string", description: "Edge location code", containsPii: false },
+        ],
+        metricIds: [SM_LATENCY!],
+      },
+      {
+        name: "srm_detected",
+        trigger: "Stats engine, when chi-square p < 0.001 on the observed split",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "p_value", type: "number", description: "SRM test p-value", containsPii: false },
+        ],
+        metricIds: [SM_SRM_RATE],
+      },
+      {
+        name: "winner_declared",
+        trigger: "Server, when an Approver declares a winner",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "variant_id", type: "id", description: "Winning variant", containsPii: false },
+          { name: "lift_pct", type: "number", description: "Observed relative lift of primary metric", containsPii: false },
+        ],
+        metricIds: [SM_TIME_TO_SHIP!],
+      },
+      {
+        name: "winner_pr_opened",
+        trigger: "Server, when the GitHub PR is created",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "pr_number", type: "number", description: "GitHub PR number", containsPii: false },
+        ],
+        metricIds: [SM_TIME_TO_SHIP!],
+      },
+      {
+        name: "winner_pr_merged",
+        trigger: "GitHub webhook, when the winner PR is merged",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "merged_at", type: "timestamp", description: "Merge time", containsPii: false },
+        ],
+        metricIds: [SM_NORTH_STAR, SM_TIME_TO_SHIP!, SM_REVERT_RATE],
+      },
+      {
+        name: "winner_pr_reverted",
+        trigger: "GitHub webhook, when a revert of a winner PR is merged",
+        properties: [
+          { name: "experiment_id", type: "id", description: "Experiment id", containsPii: false },
+          { name: "days_since_merge", type: "number", description: "Days between merge and revert", containsPii: false },
+        ],
+        metricIds: [SM_REVERT_RATE],
+      },
+    ],
+    releasePhases: [
+      {
+        id: "phase-private-alpha",
+        name: "Private alpha",
+        goal: "Prove flicker-free edge assignment and trustworthy statistics on real traffic.",
+        requirementIds: [REQ_BUILDER!, REQ_EDGE!, REQ_STATS!, REQ_DASHBOARD!],
+        nfrIds: ["nfr-assignment-latency", "nfr-edge-availability", "nfr-privacy-gdpr"],
+        audience: "5 design-partner accounts on Cloudflare Workers or Vercel Edge",
+        exitCriteria: [
+          "At least 5 design partners each ran 2 or more experiments",
+          "Assignment p99 < 10ms for 14 consecutive days",
+          "A/A test false-positive rate <= 5% on partner traffic",
+          "Baselines established for all primary metrics",
+        ],
+        durationWeeks: 8,
+        targetDate: "2026-11-30",
+      },
+      {
+        id: "phase-public-beta",
+        name: "Public beta",
+        goal: "Close the loop from winner to merged PR and validate AI variants and pricing.",
+        requirementIds: [REQ_AUTO_PR!, REQ_AI_VARIANTS!],
+        nfrIds: ["nfr-security-baseline", "nfr-scalability", "nfr-observability"],
+        audience: "Self-serve waitlist, up to 200 accounts",
+        exitCriteria: [
+          "Median winner-to-merge time <= 3 days",
+          "Winner PR revert rate < 5%",
+          "At least 30% of launched experiments use an AI-generated variant",
+          "Pricing validated with at least 20 Van Westendorp responses",
+        ],
+        durationWeeks: 10,
+        targetDate: "2027-02-15",
+      },
+      {
+        id: "phase-ga",
+        name: "General availability",
+        goal: "Harden, meet accessibility and reliability bars, and start paid conversion.",
+        requirementIds: [],
+        nfrIds: ["nfr-accessibility", "nfr-control-plane-availability"],
+        audience: "Public, self-serve paid plans",
+        exitCriteria: ["0 serious accessibility violations", "99.9% control-plane availability for 30 days", "First 10 paying accounts"],
+        durationWeeks: 6,
+        targetDate: "2027-03-31",
+      },
+    ],
+    pricingHypothesis: {
+      model: "Tiered subscription with usage-based overage on monthly tracked visitors",
+      valueMetric: "Monthly tracked visitors (MTV) exposed to experiments — scales with traffic and therefore with the value of conversion gains",
+      tiers: [
+        {
+          name: "Starter",
+          priceMonthlyUsd: 0,
+          targetPersonaIds: [GROWTH_ENGINEER!],
+          limits: ["50k MTV", "2 concurrent experiments", "1 site"],
+          includedRequirementIds: [REQ_EDGE!, REQ_BUILDER!, REQ_STATS!, REQ_DASHBOARD!],
+        },
+        {
+          name: "Growth",
+          priceMonthlyUsd: 399,
+          targetPersonaIds: [GROWTH_ENGINEER!, HEAD_OF_GROWTH!],
+          limits: ["500k MTV, then $0.60 per 1k", "Unlimited experiments", "3 sites", "GitHub auto-PR"],
+          includedRequirementIds: [REQ_EDGE!, REQ_BUILDER!, REQ_STATS!, REQ_DASHBOARD!, REQ_AUTO_PR!, REQ_AI_VARIANTS!],
+        },
+        {
+          name: "Scale",
+          priceMonthlyUsd: null,
+          targetPersonaIds: [HEAD_OF_GROWTH!],
+          limits: ["Custom MTV", "EU data residency", "Priority support"],
+          includedRequirementIds: [REQ_EDGE!, REQ_BUILDER!, REQ_STATS!, REQ_DASHBOARD!, REQ_AUTO_PR!, REQ_AI_VARIANTS!],
+        },
+      ],
+      rationale:
+        "Assumption: a free tier drives product-led adoption among growth engineers; the Growth tier is anchored below enterprise suites (Optimizely, VWO) and near developer-first tools (Statsig, GrowthBook) while auto-PR justifies a premium. Prices are placeholders pending validation.",
+      validationPlan: "Van Westendorp survey with design partners and waitlist during public beta (target >= 20 responses) plus a pricing-page A/B test before GA.",
+      confidence: "low",
+    },
+    dependencies: [
+      {
+        id: "dep-edge-runtime",
+        name: "Cloudflare Workers / Vercel Edge",
+        type: "platform",
+        description: "Customer traffic must pass through a supported edge runtime for HTML rewriting.",
+        requirementIds: [REQ_EDGE!],
+        risk: "medium",
+        fallback: "Server-side middleware SDK for Node/Next.js origins (post-MVP)",
+      },
+      {
+        id: "dep-github-app",
+        name: "GitHub App",
+        type: "third_party",
+        description: "Opening PRs and receiving CI and merge webhooks.",
+        requirementIds: [REQ_AUTO_PR!],
+        risk: "low",
+        fallback: "Downloadable patch file with instructions",
+      },
+      {
+        id: "dep-llm-provider",
+        name: "LLM provider",
+        type: "third_party",
+        description: "Hypothesis and variant generation, and code changes for winner PRs.",
+        requirementIds: [REQ_AI_VARIANTS!, REQ_AUTO_PR!],
+        risk: "medium",
+        fallback: "Secondary provider behind the same interface; manual variants remain available",
+      },
+      {
+        id: "dep-dpa",
+        name: "Data processing agreement and sub-processor list",
+        type: "legal",
+        description: "Required by EU customers before sending traffic.",
+        requirementIds: [REQ_EDGE!],
+        risk: "low",
+        fallback: "Limit alpha to non-EU traffic until the DPA is signed",
+      },
+    ],
+    risks: [
+      {
+        id: "risk-ai-pr-trust",
+        category: "value",
+        description: "Engineers may not trust AI-generated PRs enough to merge them, stalling the north-star metric.",
+        likelihood: "medium",
+        impact: "high",
+        mitigation: "Small, readable diffs; CI gate; draft-by-default; results linked in the PR; never auto-merge.",
+        earlyWarningSignal: "Fewer than 50% of opened winner PRs merged within 7 days in beta",
+        ownerRole: "cpo",
+      },
+      {
+        id: "risk-edge-compatibility",
+        category: "feasibility",
+        description: "Sites not on a supported edge runtime cannot adopt without infrastructure changes.",
+        likelihood: "high",
+        impact: "medium",
+        mitigation: "Qualify leads by edge platform; document proxy setup; evaluate a middleware SDK.",
+        earlyWarningSignal: "More than 40% of waitlist sign-ups on unsupported hosting",
+        ownerRole: "cto",
+      },
+      {
+        id: "risk-false-winners",
+        category: "operational",
+        description: "Statistical errors or tracking bugs lead to shipping false winners, destroying trust.",
+        likelihood: "low",
+        impact: "high",
+        mitigation: "Sequential testing, SRM gate, A/A validation in alpha, guardrail metrics blocking declaration.",
+        earlyWarningSignal: "A/A false-positive rate above 5% or SRM rate above 2%",
+        ownerRole: "cto",
+      },
+      {
+        id: "risk-crowded-market",
+        category: "viability",
+        description: "Incumbents add edge rendering or AI features, eroding differentiation.",
+        likelihood: "medium",
+        impact: "medium",
+        mitigation: "Differentiate on the closed loop to merged PR; build proof points with design partners.",
+        earlyWarningSignal: "Competitor launches edge-native assignment with PR generation",
+        ownerRole: "cmo",
+      },
+      {
+        id: "risk-gdpr-assignment-cookie",
+        category: "compliance",
+        description: "An assignment cookie may require consent in some EU jurisdictions.",
+        likelihood: "medium",
+        impact: "medium",
+        mitigation: "Consent-mode integration: without consent, serve control and do not record exposure.",
+        earlyWarningSignal: "Design partner legal review flags the cookie",
+        ownerRole: "cpo",
+      },
+    ],
+    assumptions: [
+      {
+        id: "as-edge-platform-coverage",
+        statement: "At least 60% of target accounts already serve traffic through Cloudflare or Vercel.",
+        riskIfWrong: "Adoption requires infrastructure changes and reach falls sharply.",
+        validationMethod: "Hosting detection on the waitlist and design-partner interviews",
+        validateBy: "phase-private-alpha",
+        confidence: "medium",
+      },
+      {
+        id: "as-pr-acceptance",
+        statement: "Engineers will merge at least 60% of CI-passing winner PRs without major rework.",
+        riskIfWrong: "North-star metric stalls and the core differentiator loses value.",
+        validationMethod: "Track merge rate and review comments on beta PRs",
+        validateBy: "phase-public-beta",
+        confidence: "low",
+      },
+      {
+        id: "as-velocity-constraint",
+        statement: "Engineering effort, not ideas or traffic, is the main constraint on experiment volume.",
+        riskIfWrong: "Reducing effort will not increase experiments launched.",
+        validationMethod: "Design-partner interviews and before/after experiment counts",
+        validateBy: "phase-private-alpha",
+        confidence: "medium",
+      },
+      {
+        id: "as-willingness-to-pay",
+        statement: "Growth-stage teams will pay about $400/month for the Growth tier.",
+        riskIfWrong: "Revenue model and CAC targets need revision.",
+        validationMethod: "Van Westendorp survey and pricing-page test",
+        validateBy: "phase-public-beta",
+        confidence: "low",
+      },
+    ],
+    openQuestions: [
+      {
+        id: "oq-framework-support",
+        question: "Which front-end frameworks must the auto-PR generator support at beta (Next.js only, or also Remix/Astro)?",
+        ownerRole: "cto",
+        blocking: false,
+        neededBy: "phase-public-beta",
+      },
+      {
+        id: "oq-consent-mode",
+        question: "Which consent management platforms must we integrate with before EU traffic is allowed?",
+        ownerRole: "cpo",
+        blocking: false,
+        neededBy: "phase-private-alpha",
+      },
+      {
+        id: "oq-metric-sources",
+        question: "Do alpha partners send conversions from their own analytics (Segment, GA4) or via OptiFlow's tracking endpoint?",
+        ownerRole: "researcher",
+        blocking: true,
+        neededBy: "phase-private-alpha",
+      },
+    ],
+    prioritizationRationale:
+      "RICE ranks the dashboard (16.0), builder (12.8), edge assignment and stats engine (12.0 / 10.7) highest, and they form the dependency chain every other capability needs, so they make up the private alpha. Auto-PR has a lower RICE score (6.6) because confidence in PR acceptance is 0.5, but it stays 'must' because it is the core differentiator and the north-star metric depends on it; it ships in beta after trust in the statistics is established. AI variant generation (2.5) is a 'should': valuable for effort reduction but not required for viability and the least evidenced.",
+    handoff: {
+      forDesign: [
+        "Design the experiment builder and results page first (flows flow-launch-first-experiment and flow-decide-and-ship-winner).",
+        "Statistics must be explained in plain language with a single recommended decision; guardrail/SRM blocks must be explicit.",
+        "Dashboard must meet WCAG 2.2 AA, including accessible charts.",
+      ],
+      forEngineering: [
+        "Hard constraints: assignment p99 < 10ms, no client-side flicker, fail-open to control, generated PRs pass customer CI before review.",
+        "GitHub App with minimal scopes; never push to the default branch.",
+        "Events must carry no raw PII; visitor ids are salted hashes of a random first-party id.",
+        "Sequential testing and SRM detection are part of the MVP, not later work.",
+      ],
+      forMarketing: [
+        "Position against client-side suites on performance (no flicker, no snippet) and against flag tools on effort (no hand-coded variants).",
+        "Proof points to collect in alpha: assignment latency, A/A validity, time from winner to merged PR.",
+        "Avoid banned phrases (revolutionary, game-changing, 10x); lead with measurable outcomes.",
+      ],
+    },
+  };
+}

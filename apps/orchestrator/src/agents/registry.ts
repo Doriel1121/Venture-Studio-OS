@@ -1,0 +1,38 @@
+import type { AgentRole, WorkflowGraph } from "@vsos/shared";
+import { agent as researcher } from "./researcher/index.js";
+import { agent as cpo } from "./cpo/index.js";
+import { agent as cdo } from "./cdo/index.js";
+import { agent as cto } from "./cto/index.js";
+import { agent as dev } from "./dev/index.js";
+import { agent as cmo } from "./cmo/index.js";
+import type { AnyAgentDefinition } from "./types.js";
+
+export const AGENTS: Record<AgentRole, AnyAgentDefinition | undefined> = {
+  researcher,
+  cpo,
+  cdo,
+  cto,
+  dev,
+  cmo,
+  critic: undefined, // the critic is not a pipeline stage; it reviews every stage
+};
+
+export function getAgent(role: AgentRole): AnyAgentDefinition {
+  const def = AGENTS[role];
+  if (!def) throw new Error(`No agent definition for role "${role}"`);
+  return def;
+}
+
+/** Default stage order per workflow. A run may start part-way (e.g. from "cto") via its options. */
+export const PIPELINES: Record<WorkflowGraph, AgentRole[]> = {
+  build: ["researcher", "cpo", "cdo", "cto", "dev"],
+  growth: ["researcher", "cmo"],
+};
+
+export function resolvePipeline(graph: WorkflowGraph, stages?: AgentRole[] | null): AgentRole[] {
+  const base = PIPELINES[graph];
+  if (!stages || stages.length === 0) return base;
+  const invalid = stages.filter((s) => !base.includes(s));
+  if (invalid.length) throw new Error(`Stages not in the ${graph} pipeline: ${invalid.join(", ")}`);
+  return base.filter((s) => stages.includes(s));
+}

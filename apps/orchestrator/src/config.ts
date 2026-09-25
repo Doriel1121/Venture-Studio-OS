@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0"])
+  .transform((v) => v === "true" || v === "1");
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+
+  ORCHESTRATOR_PORT: z.coerce.number().int().positive().default(4100),
+  /** Which parts of the service this process runs. Scale workers horizontally with PROCESS_ROLE=worker. */
+  PROCESS_ROLE: z.enum(["all", "api", "worker"]).default("all"),
+  /** When set, every API request must send `x-api-key`. Strongly recommended outside local dev. */
+  ORCHESTRATOR_API_KEY: z.string().min(16).optional(),
+  CORS_ORIGINS: z.string().default("http://localhost:3100"),
+
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
+
+  /** `mock` runs the whole system offline with deterministic fixtures; `live` calls real providers. */
+  LLM_MODE: z.enum(["mock", "live"]).default("mock"),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  XAI_API_KEY: z.string().optional(),
+  XAI_BASE_URL: z.string().url().default("https://api.x.ai/v1"),
+
+  /** Per-role model overrides, format `provider:model`, e.g. MODEL_CPO=openai:gpt-5 */
+  MODEL_RESEARCHER: z.string().optional(),
+  MODEL_CPO: z.string().optional(),
+  MODEL_CDO: z.string().optional(),
+  MODEL_CTO: z.string().optional(),
+  MODEL_DEV: z.string().optional(),
+  MODEL_CMO: z.string().optional(),
+  MODEL_CRITIC: z.string().optional(),
+  MODEL_WEB_RESEARCH: z.string().optional(),
+  EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
+  /** JSON map overriding/adding prices: {"openai:gpt-5":{"inputPerMTok":1.25,"outputPerMTok":10}} */
+  MODEL_PRICING_JSON: z.string().optional(),
+
+  /** Live web research for the Researcher and CMO (Claude server-side web search). */
+  WEB_RESEARCH_ENABLED: bool.default(true),
+  WEB_RESEARCH_MAX_SEARCHES: z.coerce.number().int().positive().default(12),
+
+  /** Hard cap for a single run, independent of the product's monthly budget. */
+  RUN_COST_LIMIT_USD: z.coerce.number().positive().default(25),
+});
+
+export type AppConfig = z.infer<typeof EnvSchema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  // Treat empty strings (common in .env files) as unset.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ""));
+  const parsed = EnvSchema.safeParse(cleaned);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid environment configuration (see .env.example):\n${issues}`);
+  }
+  const config = parsed.data;
+  if (config.LLM_MODE === "live" && !config.ANTHROPIC_API_KEY && !config.OPENAI_API_KEY && !config.XAI_API_KEY) {
+    throw new Error("LLM_MODE=live requires at least one provider API key");
+  }
+  return config;
+}

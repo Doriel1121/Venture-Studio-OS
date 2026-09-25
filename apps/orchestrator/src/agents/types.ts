@@ -1,0 +1,138 @@
+import type { z } from "zod";
+import type { AgentRole, ApprovalType, ArtifactType, MemoryKind, ProductProfile, ProductStatus } from "@vsos/shared";
+import type { RecalledMemory } from "../memory/memory-service.js";
+import type { WebResearchResult } from "../llm/types.js";
+import type { BudgetStatus } from "../services/budget.js";
+import type { CriticVerdict } from "./critic.js";
+import type { DevWorkItem } from "./common.js";
+
+export interface ProductSnapshot {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  status: ProductStatus;
+  repoUrl: string | null;
+  profile: ProductProfile;
+  latestMetrics: {
+    capturedAt: string;
+    mrrUsd: number;
+    activeUsers: number;
+    signups: number;
+    cacUsd: number | null;
+    ltvUsd: number | null;
+    churnRate: number | null;
+    extra: Record<string, unknown>;
+  } | null;
+  /** Previous snapshot, so agents can reason about trends. */
+  previousMetrics: ProductSnapshot["latestMetrics"];
+  budget: BudgetStatus;
+}
+
+export interface UpstreamArtifact<T = unknown> {
+  artifactId: string;
+  role: AgentRole;
+  type: ArtifactType;
+  title: string;
+  version: number;
+  /** "run" = produced earlier in this run; "product" = latest approved artifact from a previous run. */
+  origin: "run" | "product";
+  output: T;
+}
+
+export interface RunOptions {
+  /** Stop for CEO approval at stages that request it. False = auto-approve (e.g. trusted re-runs). */
+  requireApprovals: boolean;
+  maxAttemptsPerStage: number;
+  maxDevWorkItems: number;
+  /** CEO-supplied extra instructions, visible to every agent in the run. */
+  instructions: string | null;
+  costLimitUsd?: number;
+}
+
+export interface AgentContext {
+  product: ProductSnapshot;
+  run: { id: string; goal: string; options: RunOptions };
+  upstream: Partial<Record<AgentRole, UpstreamArtifact>>;
+  /** Only set for the Dev agent: the work item it must implement now. */
+  workItem: DevWorkItem | null;
+  memories: RecalledMemory[];
+  /** CEO rejection notes for this role in this run, oldest first. */
+  ceoFeedback: string[];
+  /** The last rejected attempt and why, so the agent revises instead of starting over. */
+  previousAttempt: { output: unknown; verdict: CriticVerdict } | null;
+  /** Evidence gathered by live web research before the agent acts (if the agent requests it). */
+  research: WebResearchResult | null;
+}
+
+export interface Criterion {
+  id: string;
+  /** What "10/10" looks like — precise enough for an independent reviewer to score consistently. */
+  description: string;
+  weight: number;
+  /** A score below 5 on a blocking criterion fails the review regardless of the weighted total. */
+  blocking: boolean;
+}
+
+export interface Rubric {
+  /** Weighted average (0-10) required to pass. */
+  passThreshold: number;
+  criteria: Criterion[];
+}
+
+export interface ArtifactSummary {
+  title: string;
+  /** 2-4 sentence executive summary shown in the approval inbox. */
+  summary: string;
+  highlights: string[];
+}
+
+export interface InsightCandidate {
+  kind: MemoryKind;
+  content: string;
+  tags: string[];
+}
+
+/**
+ * A production agent. Everything that makes an agent good lives here: its expertise (system prompt),
+ * its output contract (schema), how it is judged (rubric + deterministic validation),
+ * and how its work becomes organizational knowledge (insights).
+ */
+export interface AgentDefinition<TOutput = unknown> {
+  role: AgentRole;
+  title: string;
+  description: string;
+  artifactType: ArtifactType;
+  /** Roles whose artifacts this agent needs. Resolved from the run first, then from the product's approved history. */
+  dependsOn: AgentRole[];
+  /** Upstream roles that are mandatory; the stage fails fast if they are missing. */
+  requires: AgentRole[];
+  approval: { type: ApprovalType; required: boolean } | null;
+  schema: z.ZodType<TOutput>;
+  schemaName: string;
+  /** Stable expert instructions (cached by providers). Must not contain per-task data. */
+  systemPrompt: string;
+  rubric: Rubric;
+  /** Optional live evidence gathering before acting. Return null to skip. */
+  webResearch?: (ctx: AgentContext) => { query: string; focus: string } | null;
+  /** Text used to retrieve relevant memories. */
+  memoryQuery: (ctx: AgentContext) => string;
+  /** The volatile, task-specific instruction appended after the shared context. */
+  taskBrief: (ctx: AgentContext) => string;
+  /** Deterministic checks (referential integrity, completeness, safety). Returns human-readable issues. */
+  validate: (output: TOutput, ctx: AgentContext) => string[];
+  summarize: (output: TOutput) => ArtifactSummary;
+  /** Full human-readable artifact (markdown). */
+  render: (output: TOutput) => string;
+  /** Product-scoped knowledge worth remembering from this output. */
+  insights: (output: TOutput) => InsightCandidate[];
+  /** For budget approvals: amount the output asks the CEO to authorize. */
+  requestedBudgetUsd?: (output: TOutput) => number | null;
+  /** CTO only: the ordered implementation queue handed to the Dev agent. */
+  producesWorkItems?: (output: TOutput) => DevWorkItem[];
+  /** Realistic, schema-valid example used by the mock provider (tests and offline mode). */
+  mock: (ctx: AgentContext) => TOutput;
+}
+
+export type AnyAgentDefinition = AgentDefinition<any>;
