@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SettingsView } from "@/components/settings/settings-view";
 import { getAccent, getI18n } from "@/i18n/server";
 import { api, safe } from "@/lib/api";
-import pkg from "../../../package.json";
+import pkg from "../../../../package.json";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();

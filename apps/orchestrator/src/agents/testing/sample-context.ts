@@ -44,6 +44,7 @@ export function sampleContext(overrides: Partial<AgentContext> = {}): AgentConte
     memories: [],
     ceoFeedback: [],
     previousAttempt: null,
+    codebase: null,
     research: {
       dossier: "Sample dossier: teams report flicker and performance cost with client-side testing tools.",
       sources: [

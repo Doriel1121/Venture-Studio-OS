@@ -2,6 +2,7 @@ import { END, START, StateGraph, interrupt, type BaseCheckpointSaver } from "@la
 import type { AgentRole } from "@vsos/shared";
 import type { Database } from "@vsos/db";
 import { loadProductSnapshot, loadUpstream } from "../agents/context.js";
+import { loadGithubSnapshot } from "../repo/github-snapshot.js";
 import type { CriticVerdict } from "../agents/critic.js";
 import type { AgentExecutor } from "../agents/executor.js";
 import { AGENTS, getAgent } from "../agents/registry.js";
@@ -70,6 +71,15 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       store.ceoFeedback(s.runId, def.role, task.id),
     ]);
     const revising = (s.verdict && !s.verdict.passed) || s.decision?.status === "rejected";
+    const wantsCode = def.role === "cto" || def.role === "dev";
+    let codebase: AgentContext["codebase"] = null;
+    if (wantsCode && product.repoUrl) {
+      const hint = workItem ? `${workItem.title}\n${workItem.description}\n${workItem.acceptanceCriteria.join("\n")}` : "";
+      codebase = await loadGithubSnapshot(product.repoUrl, hint).catch((err: unknown) => {
+        deps.log.warn({ err, repoUrl: product.repoUrl }, "could not read the product repository");
+        return null;
+      });
+    }
     return {
       product,
       run: { id: s.runId, goal: s.goal, options: s.options },
@@ -79,6 +89,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       ceoFeedback,
       previousAttempt: revising && task.output && s.verdict ? { output: task.output, verdict: s.verdict } : null,
       research: (task.input.research as AgentContext["research"]) ?? null,
+      codebase,
     };
   }
 

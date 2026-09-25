@@ -120,6 +120,22 @@ body {
   border-radius: 6px;
 }
 
+/* Tailwind's reset uses the default arrow on buttons. Clickable controls should show a pointer. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  label:has(:is(input, select, button)),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"]):not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 /* ─── Atmosphere: aurora glow + grain + faint grid ─────────────────────────── */
 
 .atmosphere {

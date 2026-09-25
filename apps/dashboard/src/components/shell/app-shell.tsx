@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, Brain, FlaskConical, Home, Inbox, Menu, Plus, Rocket, Rows3, Search, Settings, X } from "lucide-react";
+import { Bot, Brain, FlaskConical, Home, Inbox, LogOut, Menu, Plus, Rocket, Rows3, Search, Settings, X } from "lucide-react";
+import { logout } from "@/app/login/actions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -44,6 +45,7 @@ export function AppShell({
   pendingApprovals,
   llmMode,
   orchestratorUp,
+  canSignOut,
   initialEvents,
 }: {
   children: ReactNode;
@@ -51,6 +53,7 @@ export function AppShell({
   pendingApprovals: number;
   llmMode: "mock" | "live" | null;
   orchestratorUp: boolean;
+  canSignOut: boolean;
   initialEvents: AgentEvent[];
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -76,7 +79,7 @@ export function AppShell({
   }, []);
 
   return (
-    <ShellContext.Provider value={{ ventures, pendingApprovals, llmMode, orchestratorUp, openPalette, openLaunch, openNewVenture }}>
+    <ShellContext.Provider value={{ ventures, pendingApprovals, llmMode, orchestratorUp, canSignOut, openPalette, openLaunch, openNewVenture }}>
       <ToastProvider>
         <LiveProvider initialEvents={initialEvents}>
           <div className="atmosphere" aria-hidden />
@@ -114,7 +117,7 @@ function LiveBadge({ className }: { className?: string }) {
 function Sidebar() {
   const path = usePathname();
   const { t } = useI18n();
-  const { ventures, pendingApprovals, llmMode, openNewVenture } = useShell();
+  const { ventures, pendingApprovals, llmMode, canSignOut, openNewVenture } = useShell();
   return (
     <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col border-e border-line bg-[color-mix(in_oklab,var(--bg)_70%,transparent)] backdrop-blur-xl lg:flex">
       <Link href="/" className="flex items-center gap-3 px-5 pb-6 pt-6">
@@ -182,6 +185,14 @@ function Sidebar() {
       <div className="space-y-3 border-t border-line p-4">
         <div className="flex items-center justify-between">
           <LiveBadge />
+          {canSignOut && (
+          <form action={logout}>
+            <button type="submit" className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-3 hover:text-ink-1">
+              <LogOut className="h-3 w-3 rtl:-scale-x-100" aria-hidden />
+              {t("auth:signOut")}
+            </button>
+          </form>
+          )}
           {llmMode && (
             <span
               title={llmMode === "mock" ? t("mode.mockHint") : undefined}
@@ -236,7 +247,7 @@ function Topbar() {
 function MobileNav() {
   const path = usePathname();
   const { t } = useI18n();
-  const { pendingApprovals, openLaunch } = useShell();
+  const { pendingApprovals, canSignOut, openLaunch } = useShell();
   const [more, setMore] = useState(false);
   const tabs = [
     { href: "/", label: "nav.command" as MessageKey, icon: Home },
@@ -308,6 +319,14 @@ function MobileNav() {
                   </Link>
                 ))}
               </div>
+              {canSignOut && (
+                <form action={logout} className="mt-4">
+                  <button type="submit" className="inline-flex items-center gap-2 text-[13px] text-ink-2">
+                    <LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+                    {t("auth:signOut")}
+                  </button>
+                </form>
+              )}
             </motion.div>
           </div>
         )}

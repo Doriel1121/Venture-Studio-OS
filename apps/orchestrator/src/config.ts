@@ -25,6 +25,8 @@ const EnvSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   XAI_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  COHERE_API_KEY: z.string().optional(),
   XAI_BASE_URL: z.string().url().default("https://api.x.ai/v1"),
 
   /** Per-role model overrides, format `provider:model`, e.g. MODEL_CPO=openai:gpt-5 */
@@ -59,7 +61,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid environment configuration (see .env.example):\n${issues}`);
   }
   const config = parsed.data;
-  if (config.LLM_MODE === "live" && !config.ANTHROPIC_API_KEY && !config.OPENAI_API_KEY && !config.XAI_API_KEY) {
+  const hasProviderKey = Boolean(
+    config.ANTHROPIC_API_KEY || config.OPENAI_API_KEY || config.XAI_API_KEY || config.GEMINI_API_KEY || config.COHERE_API_KEY,
+  );
+  if (config.LLM_MODE === "live" && !hasProviderKey) {
     throw new Error("LLM_MODE=live requires at least one provider API key");
   }
   return config;

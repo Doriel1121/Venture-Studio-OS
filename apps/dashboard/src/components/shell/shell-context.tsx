@@ -8,6 +8,7 @@ export interface ShellValue {
   pendingApprovals: number;
   llmMode: "mock" | "live" | null;
   orchestratorUp: boolean;
+  canSignOut: boolean;
   openPalette: () => void;
   openLaunch: (productId?: string) => void;
   openNewVenture: () => void;
@@ -18,6 +19,7 @@ export const ShellContext = createContext<ShellValue>({
   pendingApprovals: 0,
   llmMode: null,
   orchestratorUp: false,
+  canSignOut: false,
   openPalette: () => {},
   openLaunch: () => {},
   openNewVenture: () => {},

@@ -46,7 +46,7 @@ export const settings = defineMessages({
     "system.liveBody": "Agents call real models with your API keys. Every call is metered against each venture's budget.",
     "system.envTitle": "To go live, set these in the orchestrator's environment and restart it:",
     "system.envMode": "Switch from simulation to real models",
-    "system.envKeys": "At least one provider key (Anthropic, OpenAI or xAI)",
+    "system.envKeys": "At least one provider key (Anthropic, OpenAI, xAI, Gemini or Cohere)",
     "system.envOverride": "Optional: re-route any agent to another model",
     "system.unreachable": "The orchestrator is unreachable, or one of its services is down.",
 
@@ -127,7 +127,7 @@ export const settings = defineMessages({
     "system.liveBody": "הסוכנים קוראים למודלים אמיתיים עם מפתחות ה-API שלכם. כל קריאה נמדדת מול התקציב של כל מיזם.",
     "system.envTitle": "כדי לעבור למצב חי, הגדירו את אלה בסביבת האורקסטרטור והפעילו אותו מחדש:",
     "system.envMode": "מעבר מסימולציה למודלים אמיתיים",
-    "system.envKeys": "לפחות מפתח ספק אחד (Anthropic,‏ OpenAI או xAI)",
+    "system.envKeys": "לפחות מפתח ספק אחד (Anthropic,‏ OpenAI,‏ xAI,‏ Gemini או Cohere)",
     "system.envOverride": "אופציונלי: ניתוב כל סוכן למודל אחר",
     "system.unreachable": "אין חיבור לאורקסטרטור, או שאחד השירותים שלו אינו פועל.",
 
@@ -208,7 +208,7 @@ export const settings = defineMessages({
     "system.liveBody": "Los agentes llaman a modelos reales con tus claves de API. Cada llamada se descuenta del presupuesto de cada proyecto.",
     "system.envTitle": "Para pasar a modo real, define estas variables en el entorno del orquestador y reinícialo:",
     "system.envMode": "Cambiar de simulación a modelos reales",
-    "system.envKeys": "Al menos una clave de proveedor (Anthropic, OpenAI o xAI)",
+    "system.envKeys": "Al menos una clave de proveedor (Anthropic, OpenAI, xAI, Gemini o Cohere)",
     "system.envOverride": "Opcional: redirigir cualquier agente a otro modelo",
     "system.unreachable": "No se puede contactar con el orquestador o uno de sus servicios está caído.",
 

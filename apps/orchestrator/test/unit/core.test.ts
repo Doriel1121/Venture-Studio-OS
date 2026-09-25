@@ -5,6 +5,8 @@ import type { Rubric } from "../../src/agents/types.js";
 import { loadConfig } from "../../src/config.js";
 import { hashEmbed } from "../../src/llm/embeddings.js";
 import { extractJson } from "../../src/llm/gateway.js";
+import { sanitizeJsonSchema } from "../../src/llm/json-schema.js";
+import { parseGithubRepo, selectRepoPaths } from "../../src/repo/github-snapshot.js";
 import { ModelRegistry, parseModelSpec } from "../../src/llm/model-registry.js";
 import { PriceBook } from "../../src/llm/pricing.js";
 import { rankScore } from "../../src/memory/memory-service.js";
@@ -111,6 +113,18 @@ describe("structured output parsing", () => {
   });
 });
 
+describe("github snapshot", () => {
+  it("parses a GitHub repo URL and picks entry files plus hinted paths", () => {
+    expect(parseGithubRepo("https://github.com/Doriel1121/optiflow")).toEqual({ owner: "Doriel1121", repo: "optiflow" });
+    expect(parseGithubRepo("https://gitlab.com/a/b")).toBeNull();
+    const { chosen } = selectRepoPaths(
+      ["README.md", "package.json", "node_modules/x/index.js", "src/app/page.tsx", "src/lib/srm.ts", "pnpm-lock.yaml"],
+      "Fix src/lib/srm.ts",
+    );
+    expect(chosen).toEqual(["README.md", "package.json", "src/app/page.tsx", "src/lib/srm.ts"]);
+  });
+});
+
 describe("model registry", () => {
   const env = { DATABASE_URL: "postgres://x:y@localhost/db", REDIS_URL: "redis://localhost:6379" };
   it("parses provider:model:effort specs", () => {
@@ -121,6 +135,18 @@ describe("model registry", () => {
       maxOutputTokens: 10,
     });
     expect(() => parseModelSpec("nope", { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 10 })).toThrow();
+    expect(parseModelSpec("gemini:gemini-2.5-pro", { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 10 }).provider).toBe("gemini");
+    expect(parseModelSpec("cohere:command-a-plus-05-2026:medium", { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 10 }).effort).toBe("medium");
+  });
+  it("strips JSON Schema keywords structured-output APIs reject", () => {
+    const clean = sanitizeJsonSchema({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      minLength: 1,
+      properties: { name: { type: "string", minLength: 2 } },
+      required: ["name"],
+    });
+    expect(clean).toEqual({ type: "object", properties: { name: { type: "string" } }, required: ["name"] });
   });
   it("routes every role to the mock provider in mock mode", () => {
     const registry = new ModelRegistry(loadConfig({ ...env, LLM_MODE: "mock" }));

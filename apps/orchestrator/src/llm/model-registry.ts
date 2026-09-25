@@ -33,7 +33,7 @@ const ENV_KEYS: Record<ModelSlot, keyof AppConfig> = {
   web_research: "MODEL_WEB_RESEARCH",
 };
 
-const PROVIDERS: ProviderName[] = ["anthropic", "openai", "xai", "mock"];
+const PROVIDERS: ProviderName[] = ["anthropic", "openai", "xai", "gemini", "cohere", "mock"];
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** Parses `provider:model[:effort]`. */
@@ -59,6 +59,8 @@ export class ModelRegistry {
       anthropic: config.ANTHROPIC_API_KEY,
       openai: config.OPENAI_API_KEY,
       xai: config.XAI_API_KEY,
+      gemini: config.GEMINI_API_KEY,
+      cohere: config.COHERE_API_KEY,
     };
     this.slots = {} as Record<ModelSlot, ModelRef>;
     for (const slot of Object.keys(DEFAULTS) as ModelSlot[]) {

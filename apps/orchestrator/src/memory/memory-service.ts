@@ -62,7 +62,7 @@ export class MemoryService {
    * restricted to memories for this role or shared with all roles.
    */
   async recall(input: { productId: string; agentRole: AgentRole; query: string; limit?: number }): Promise<RecalledMemory[]> {
-    const [queryVec] = await this.embedder.embed([input.query]);
+    const [queryVec] = await this.embedder.embed([input.query], { productId: input.productId, kind: "query" });
     const vec = JSON.stringify(queryVec);
     const distance = sql<number>`(${memories.embedding} <=> ${vec}::vector)`;
 
@@ -115,7 +115,7 @@ export class MemoryService {
   /** Stores a memory, merging it into a near-duplicate (same scope/product/role) when one exists. */
   async remember(input: RememberInput): Promise<{ id: string; merged: boolean }> {
     const content = input.content.trim();
-    const [vec] = await this.embedder.embed([content]);
+    const [vec] = await this.embedder.embed([content], { productId: input.productId, kind: "document" });
     const vecLiteral = JSON.stringify(vec);
     const distance = sql<number>`(${memories.embedding} <=> ${vecLiteral}::vector)`;
 
@@ -185,7 +185,7 @@ export class MemoryService {
         .where(or(isNull(memories.embedding), isNull(memories.embeddingModel), ne(memories.embeddingModel, this.embedder.model)))
         .limit(batchSize);
       if (rows.length === 0) break;
-      const vectors = await this.embedder.embed(rows.map((r) => r.content));
+      const vectors = await this.embedder.embed(rows.map((r) => r.content), { productId: null, kind: "document" });
       for (let i = 0; i < rows.length; i++) {
         await this.db
           .update(memories)

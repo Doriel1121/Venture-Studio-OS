@@ -121,6 +121,17 @@ export class ModelGateway {
     throw new StructuredOutputError(`${req.schemaName}: output invalid after ${MAX_REPAIR_ATTEMPTS} repairs`, lastError);
   }
 
+  /** Records an embedding batch that did not go through generate(). Budget is checked by the caller first. */
+  async recordEmbedding(ref: ModelRef, usage: TokenUsage, productId: string | null, latencyMs: number): Promise<number> {
+    return this.record(
+      ref,
+      ref.model,
+      usage,
+      { productId, runId: null, taskId: null, agentRole: null, purpose: "embed" },
+      latencyMs,
+    );
+  }
+
   async webResearch(req: WebResearchRequest): Promise<WebResearchResult> {
     const provider = this.provider(req.model.provider);
     if (!provider.webResearch) throw new Error(`Provider "${req.model.provider}" does not support web research`);

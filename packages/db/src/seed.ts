@@ -1,7 +1,7 @@
 // Idempotent: safe to run repeatedly.
 import { and, eq, gte, sql } from "drizzle-orm";
 import type { AgentRole, MemoryKind } from "@vsos/shared";
-import { budgetLedger, createDb, memories, OPTIFLOW_PROFILE, productMetrics, products } from "./index.js";
+import { budgetLedger, createDb, memories, OPTIFLOW_PROFILE, products } from "./index.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set (see .env.example)");
@@ -129,15 +129,7 @@ try {
       });
     }
 
-    // Baseline metrics snapshot, once.
-    const metrics = await tx
-      .select({ id: productMetrics.id })
-      .from(productMetrics)
-      .where(eq(productMetrics.productId, optiflow.id))
-      .limit(1);
-    if (metrics.length === 0) {
-      await tx.insert(productMetrics).values({ productId: optiflow.id });
-    }
+    // No metrics row is seeded. Charts stay empty until a real snapshot is recorded.
 
     // Memories are deduplicated on content. The orchestrator backfills embeddings on startup.
     const existing = new Set(

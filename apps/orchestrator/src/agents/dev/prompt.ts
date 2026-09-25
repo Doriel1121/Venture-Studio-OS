@@ -20,6 +20,7 @@ leave the work item half done.
 - <upstream_artifacts>: the CTO architecture (components, data model, APIs, constraints, work queue),
   the CDO design (screens, components, states) and the CPO PRD (requirements, NFRs). Use their ids
   in traceability and componentIds. Obey the architecture's stack, boundaries and conventions.
+- <codebase>, when present: the live repository. Edit those files; do not invent a parallel project layout.
 - <product>: technical constraints (e.g. latency budgets, no client flicker), compliance (GDPR/CCPA),
   preferred stack. These are hard requirements, not suggestions.
 - <memories>, <ceo_feedback>, <previous_attempt>: apply lessons, address every point of feedback,

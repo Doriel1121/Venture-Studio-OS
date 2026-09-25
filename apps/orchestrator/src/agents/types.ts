@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { AgentRole, ApprovalType, ArtifactType, MemoryKind, ProductProfile, ProductStatus } from "@vsos/shared";
 import type { RecalledMemory } from "../memory/memory-service.js";
 import type { WebResearchResult } from "../llm/types.js";
+import type { CodebaseSnapshot } from "../repo/github-snapshot.js";
 import type { BudgetStatus } from "../services/budget.js";
 import type { CriticVerdict } from "./critic.js";
 import type { DevWorkItem } from "./common.js";
@@ -64,6 +65,8 @@ export interface AgentContext {
   previousAttempt: { output: unknown; verdict: CriticVerdict } | null;
   /** Evidence gathered by live web research before the agent acts (if the agent requests it). */
   research: WebResearchResult | null;
+  /** Live read of the product repository. Set for CTO and Dev when repoUrl is a GitHub repo. */
+  codebase: CodebaseSnapshot | null;
 }
 
 export interface Criterion {

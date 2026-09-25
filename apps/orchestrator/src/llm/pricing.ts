@@ -21,6 +21,14 @@ const DEFAULT_PRICES: Record<string, ModelPrice> = {
   "openai:gpt-5": { inputPerMTok: 1.25, outputPerMTok: 10, cacheReadPerMTok: 0.125 },
   "openai:text-embedding-3-small": { inputPerMTok: 0.02, outputPerMTok: 0 },
   "xai:grok-4": { inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.75 },
+  // Gemini Developer API paid tier, prompts ≤ 200k. Grounding is $35 / 1,000 prompts after the free daily allowance.
+  "gemini:gemini-2.5-pro": { inputPerMTok: 1.25, outputPerMTok: 10, cacheReadPerMTok: 0.125, webSearchPer1k: 35 },
+  "gemini:gemini-2.5-flash": { inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03, webSearchPer1k: 35 },
+  "gemini:gemini-embedding-001": { inputPerMTok: 0.15, outputPerMTok: 0 },
+  // Command A+ matches Command A's published $2.50 / $10 rate on third-party hosts; override with MODEL_PRICING_JSON if Cohere invoices differ.
+  "cohere:command-a-plus-05-2026": { inputPerMTok: 2.5, outputPerMTok: 10 },
+  "cohere:command-a-03-2025": { inputPerMTok: 2.5, outputPerMTok: 10 },
+  "cohere:embed-v4.0": { inputPerMTok: 0.12, outputPerMTok: 0 },
   "mock:mock": { inputPerMTok: 0, outputPerMTok: 0 },
 };
 
