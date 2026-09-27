@@ -11,6 +11,7 @@ import type { AgentInfo, Approval, Task } from "@/lib/types";
 import { AgentAvatar, RelativeTime, StatusPill } from "../ui/domain";
 import { Button, EmptyState, cn } from "../ui/primitives";
 import { attemptsOf, formatDuration, isEscalation, TypeChip } from "./approval-meta";
+import { ActionRiskPanel } from "./action-panel";
 import { ArtifactPanel } from "./artifact-panel";
 import { CriticCard } from "./critic-card";
 import { DecisionBar } from "./decision-bar";
@@ -227,6 +228,12 @@ export function ApprovalDetail({
             </motion.section>
           )}
 
+          {a.type === "action" && (
+            <motion.div {...rise(2)}>
+              <ActionRiskPanel approval={a} />
+            </motion.div>
+          )}
+
           {p.workItem && (
             <motion.section {...rise(3)} className="panel flex items-start gap-3 p-5 sm:p-6">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-2">
@@ -245,7 +252,7 @@ export function ApprovalDetail({
               <CriticCard review={p.review} task={task} agent={agent} />
             </motion.div>
           ) : (
-            !isBudget && <p className="text-[13px] text-ink-4">{t("approvals:critic.noReview")}</p>
+            !isBudget && a.type !== "action" && <p className="text-[13px] text-ink-4">{t("approvals:critic.noReview")}</p>
           )}
 
           {p.markdown && (

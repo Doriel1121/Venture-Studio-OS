@@ -53,6 +53,8 @@ export async function orchestrator<T>(path: string, init: RequestInit & { json?:
     const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
     throw new ApiError(res.status, body.error ?? "error", body.message ?? res.statusText);
   }
+  // 204 No Content (e.g. saving credentials, deleting a policy) has no body.
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 

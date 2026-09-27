@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, CircleDollarSign, FileText, Hammer, OctagonAlert, OctagonX, Quote, RotateCw, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CircleDollarSign, Clapperboard, FileText, Hammer, OctagonAlert, OctagonX, Quote, Rocket, RotateCw, TrendingUp } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,8 @@ import { cancelRun, retryRun } from "@/app/actions";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import type { AgentEvent, AgentInfo, AgentRole, RunDetail } from "@/lib/types";
+import { RecordingGallery } from "../media/recording-player";
+import type { Asset } from "../media/types";
 import { useShell } from "../shell/shell-context";
 import { AgentAvatar, RelativeTime, ScoreRing, StatusPill } from "../ui/domain";
 import { Dialog, useToast } from "../ui/interactive";
@@ -28,7 +30,7 @@ function defaultSelection(stages: StageView[]): { role: AgentRole | null; taskId
   return { role: pick.role, taskId: task?.id ?? null };
 }
 
-export function MissionDetail({ run, agents, events, renderedAt }: { run: RunDetail; agents: AgentInfo[]; events: AgentEvent[]; renderedAt: number }) {
+export function MissionDetail({ run, agents, events, recordings, renderedAt }: { run: RunDetail; agents: AgentInfo[]; events: AgentEvent[]; recordings: Asset[] | null; renderedAt: number }) {
   const { t, f, locale } = useI18n();
   const { ventures } = useShell();
   const active = ACTIVE_RUN.has(run.status);
@@ -63,7 +65,9 @@ export function MissionDetail({ run, agents, events, renderedAt }: { run: RunDet
   const startMs = run.startedAt ? new Date(run.startedAt).getTime() : null;
   const elapsed = startMs === null ? null : (run.finishedAt ? new Date(run.finishedAt).getTime() : active ? now : new Date(run.updatedAt).getTime()) - startMs;
   const pending = run.approvals.filter((a) => a.status === "pending");
-  const GraphIcon = run.graph === "growth" ? TrendingUp : Hammer;
+  const GraphIcon = run.graph === "growth" ? TrendingUp : run.graph === "release" ? Rocket : Hammer;
+  // QA recordings belong to missions that ship code; a growth mission only shows them if some exist.
+  const showRecordings = run.graph !== "growth" || (recordings?.length ?? 0) > 0;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -250,6 +254,23 @@ export function MissionDetail({ run, agents, events, renderedAt }: { run: RunDet
           </Panel>
         </motion.div>
       </div>
+
+      {showRecordings && (
+        <motion.div {...rise(6)} id="recordings">
+          <Panel
+            eyebrow={
+              <span className="flex items-center gap-2">
+                <Clapperboard className="h-3.5 w-3.5" aria-hidden />
+                {t("runs:rec.eyebrow")}
+              </span>
+            }
+            title={t("runs:rec.title")}
+          >
+            <p className="-mt-1 mb-5 max-w-[70ch] text-[13px] leading-relaxed text-ink-3">{t("runs:rec.subtitle")}</p>
+            <RecordingGallery assets={recordings} />
+          </Panel>
+        </motion.div>
+      )}
     </div>
   );
 }

@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import { MemoryExplorer } from "@/components/memory/memory-explorer";
 import { EmptyState } from "@/components/ui/primitives";
 import { getI18n } from "@/i18n/server";
+import { ALL_ROLES } from "@/lib/agents";
 import { api, safe } from "@/lib/api";
 import type { AgentRole, MemoryScope } from "@/lib/types";
 
 const SCOPES: MemoryScope[] = ["studio", "product"];
-const ROLES: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "cmo", "critic"];
+const ROLES: AgentRole[] = ALL_ROLES;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();

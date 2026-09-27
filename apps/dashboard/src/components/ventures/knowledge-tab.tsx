@@ -23,6 +23,7 @@ import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { useI18n } from "@/i18n/client";
 import type { ProductDetail, ProductProfile } from "@/lib/types";
+import { ApprovedBlueprint } from "../intake/blueprint-card";
 import { Button, EmptyState, Meter, cn } from "../ui/primitives";
 import { prettyUrl, rise } from "./shared";
 
@@ -77,6 +78,7 @@ export function KnowledgeTab({ product, onEdit }: { product: ProductDetail; onEd
 
   return (
     <div className="space-y-6">
+      {product.blueprint && <motion.div {...next()}><ApprovedBlueprint values={product.blueprint} approvedAt={product.blueprint.approvedAt} /></motion.div>}
       {/* completeness + edit */}
       <motion.div {...next()} className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
         <div className="min-w-0 flex-1">

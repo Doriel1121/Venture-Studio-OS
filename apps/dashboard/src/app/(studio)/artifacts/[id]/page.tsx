@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SearchX, ServerCrash } from "lucide-react";
 import { ArtifactViewer } from "@/components/artifacts/artifact-viewer";
+import { listAssets } from "@/components/media/assets-server";
 import { ButtonLink, EmptyState } from "@/components/ui/primitives";
 import { getI18n } from "@/i18n/server";
 import { ApiError, api, safe } from "@/lib/api";
@@ -43,7 +44,12 @@ export default async function ArtifactPage({ params }: { params: Promise<{ id: s
       />
     );
   }
-  const siblings = (await safe(api.artifacts({ productId: artifact.productId, type: artifact.type, limit: 50 })).catch(() => null)) ?? [];
-  const versions = siblings.filter((s) => s.title === artifact.title).sort((a, b) => b.version - a.version);
-  return <ArtifactViewer artifact={artifact} versions={versions} />;
+  const runId = artifact.metadata?.runId;
+  const [siblings, recordings] = await Promise.all([
+    safe(api.artifacts({ productId: artifact.productId, type: artifact.type, limit: 50 })).catch(() => null),
+    // A release plan shows the QA recordings of the mission that produced it.
+    artifact.type === "release_plan" ? listAssets(runId ? { runId, kind: "video", limit: 100 } : { productId: artifact.productId, kind: "video", limit: 100 }) : Promise.resolve(null),
+  ]);
+  const versions = (siblings ?? []).filter((s) => s.title === artifact.title).sort((a, b) => b.version - a.version);
+  return <ArtifactViewer artifact={artifact} versions={versions} recordings={recordings} />;
 }

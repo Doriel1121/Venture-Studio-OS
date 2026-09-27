@@ -161,7 +161,7 @@ function RunRow({ run, ventureName }: { run: Run; ventureName: string }) {
   const current = track.find((s) => s.state !== "completed" && s.state !== "queued" && s.state !== "skipped");
   const doneCount = track.filter((s) => s.state === "completed").length;
   const awaiting = run.status === "paused";
-  const GraphIcon = run.graph === "growth" ? TrendingUp : Hammer;
+  const GraphIcon = run.graph === "growth" ? TrendingUp : run.graph === "release" ? Rocket : Hammer;
 
   return (
     <Link

@@ -44,10 +44,11 @@ export function selectRepoPaths(paths: string[], hint: string): { chosen: string
   return { chosen, omitted: Math.max(0, files.length - chosen.length) };
 }
 
-export async function loadGithubSnapshot(repoUrl: string, hint = "", fetchImpl: typeof fetch = fetch): Promise<CodebaseSnapshot | null> {
+export async function loadGithubSnapshot(repoUrl: string, hint = "", fetchImpl: typeof fetch = fetch, token?: string): Promise<CodebaseSnapshot | null> {
   const ref = parseGithubRepo(repoUrl);
   if (!ref) return null;
-  const headers = { Accept: "application/vnd.github+json", "User-Agent": "venture-studio-os" };
+  // With a token, private repositories can be read too (read-only use of the same GitHub connection).
+  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "venture-studio-os", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   const metaRes = await fetchImpl(`https://api.github.com/repos/${ref.owner}/${ref.repo}`, { headers });
   if (!metaRes.ok) return null;
   const meta = (await metaRes.json()) as { default_branch?: string };

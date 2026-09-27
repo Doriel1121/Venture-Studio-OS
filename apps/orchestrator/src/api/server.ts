@@ -21,6 +21,9 @@ import { AppError, NotFoundError } from "../errors.js";
 import { monthStart } from "../services/budget.js";
 import { EventHub } from "./event-hub.js";
 import { registerInsightRoutes } from "./insights.js";
+import { registerIntakeRoutes } from "./intake.js";
+import { registerActionRoutes } from "./actions-api.js";
+import { registerWebhooks } from "./webhooks.js";
 
 const Id = z.object({ id: z.string().uuid() });
 const Limit = z.coerce.number().int().min(1).max(500).default(50);
@@ -86,7 +89,8 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   if (c.config.ORCHESTRATOR_API_KEY) {
     const key = c.config.ORCHESTRATOR_API_KEY;
     app.addHook("onRequest", async (req, reply) => {
-      if (req.url === "/health") return;
+      // Health is public; webhooks authenticate with their own HMAC signatures.
+      if (req.url === "/health" || req.url.startsWith("/webhooks/")) return;
       // EventSource cannot set headers, so the stream also accepts ?key=.
       const provided = (req.headers["x-api-key"] as string | undefined) ?? (req.query as { key?: string } | undefined)?.key;
       if (!provided || !safeEqual(provided, key)) return reply.code(401).send({ error: "unauthorized" });
@@ -134,6 +138,9 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   );
 
   registerInsightRoutes(app, c);
+  registerIntakeRoutes(app, c);
+  registerActionRoutes(app, c);
+  await registerWebhooks(app, c);
 
   // ─── Portfolio ─────────────────────────────────────────────────────────────
   app.get("/products", async () => {

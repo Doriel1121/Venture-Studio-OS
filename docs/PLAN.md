@@ -101,7 +101,38 @@ Each phase ends with a stop for CEO confirmation.
 - Agents (character sheets, rubrics, pipeline diagram), Memory explorer (+ teach the studio), Settings
 - Command palette (Ctrl/⌘K), live SSE updates + toasts, branded error and 404 pages
 
-### Later
-- Apply Dev change sets to the product repo and open real GitHub PRs (re-run secret/path checks at apply time)
-- Scheduled growth runs (CMO) and metrics ingestion from analytics
-- Dashboard auth, deployment, live-provider smoke tests per agent (schema complexity limits)
+### Phase 5 — Action layer ✅ (details: [GUARDRAILS.md](GUARDRAILS.md), [INTEGRATIONS.md](INTEGRATIONS.md))
+- ActionGateway: every real-world effect passes 10 checks (idempotency, schema, kill switch, role allow-list,
+  guards + preflight, dynamic risk, rate limit, configurable autonomy with earned trust, CEO approval, labelled execution)
+- Tables: integration_connections (AES-256-GCM vault), autonomy_policies, tool_invocations (audit),
+  change_log (what changed / who authorized / rollback), incidents (bug → fix trail), system_settings (kill switch)
+- GitHub live: draft PRs from approved Dev change sets (protected branches, no CI edits, escalation for sensitive code),
+  PR status, comment, close, merge (irreversible, green CI + reviewed SHA, no agent may call it)
+- Docker sandbox live: isolated checks (no network during checks, no capabilities, resource limits, command allow-list)
+- Mock-backed catalog for Vercel, Stripe, Sentry, PostHog, Resend, Figma, Remotion (live in their phases)
+- Webhooks: GitHub (PR merged → trust) and Sentry (incidents), HMAC-verified, disabled until configured
+- Dashboard: Guardrails (kill switch, autonomy, trust), Integrations (connect/test), Audit trail (actions, changes, incidents)
+
+### Phase 6 — DevOps + QA ✅
+- DevOps & QA Lead agent (Claude): release plan with E2E plan (complete Playwright specs), go/no-go criteria that must
+  cite real evidence, deploy steps, rollback, monitoring. Modes: `qa` (this mission's change sets) and `production`
+  (the `release` workflow, launched after merging PRs). Build pipeline: … → dev → devops.
+- `sandbox.run_e2e`: Playwright in the Docker sandbox — the app starts inside the container, tests run with the
+  network OFF, a video per test is recorded and stored as a checksummed asset.
+- QA feedback loop: real failing sandbox checks send the Dev change set back with the exact failures (max 2 rounds);
+  the fixed version is reviewed and approved by the CEO again before any PR opens.
+- Release actions: E2E → Vercel preview per PR → QA report comment on the PR → production promotion
+  (irreversible: always the CEO; blocked unless E2E passed on a real, non-simulated run).
+- Dashboard: DevOps in the orbit / agents / launch dialog (Release workflow), QA recordings player + gallery,
+  sandbox-failure view in the review theater, release readiness in the artifact viewer.
+
+### Phase 7 — Auto-healing
+Sentry incident → triage (dedupe, severity) → reproduce as a failing test → fix → sandbox → draft PR → approval → deploy → verify error rate.
+Circuit breaker, never auto-merge unless the CEO grants earned trust for low-risk fixes.
+
+### Phase 8 — Business agents
+CFO (Stripe test mode first, pricing from PRD, finance review cron), CLO (compliance pack from a real data inventory,
+drafts + legal review gate), PostHog funnels → backlog items for the CPO, metrics ingestion.
+
+### Phase 9 — Media + retention
+CMO + Remotion render worker (Dev's Playwright recordings → promo videos), Resend campaigns (consent, unsubscribe, caps).

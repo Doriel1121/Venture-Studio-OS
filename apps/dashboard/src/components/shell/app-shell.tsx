@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, Brain, FlaskConical, Home, Inbox, LogOut, Menu, Plus, Rocket, Rows3, Search, Settings, X } from "lucide-react";
+import { Bot, Brain, FlaskConical, Home, Inbox, LogOut, Menu, MessagesSquare, Plug, Plus, Rocket, Rows3, ScrollText, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -23,6 +23,7 @@ const NAV: Array<{ section: MessageKey; items: Array<{ href: string; label: Mess
     items: [
       { href: "/", label: "nav.command", icon: Home },
       { href: "/ventures", label: "nav.ventures", icon: Rows3 },
+      { href: "/intake", label: "nav.intake", icon: MessagesSquare },
       { href: "/approvals", label: "nav.approvals", icon: Inbox, badge: "approvals" },
       { href: "/runs", label: "nav.runs", icon: Rocket },
     ],
@@ -34,7 +35,15 @@ const NAV: Array<{ section: MessageKey; items: Array<{ href: string; label: Mess
       { href: "/memory", label: "nav.memory", icon: Brain },
     ],
   },
-  { section: "nav.section.system", items: [{ href: "/settings", label: "nav.settings", icon: Settings }] },
+  {
+    section: "nav.section.system",
+    items: [
+      { href: "/governance", label: "nav.governance", icon: ShieldCheck },
+      { href: "/trail", label: "nav.trail", icon: ScrollText },
+      { href: "/integrations", label: "nav.integrations", icon: Plug },
+      { href: "/settings", label: "nav.settings", icon: Settings },
+    ],
+  },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
@@ -117,7 +126,7 @@ function LiveBadge({ className }: { className?: string }) {
 function Sidebar() {
   const path = usePathname();
   const { t } = useI18n();
-  const { ventures, pendingApprovals, llmMode, canSignOut, openNewVenture } = useShell();
+  const { ventures, pendingApprovals, llmMode, canSignOut } = useShell();
   return (
     <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col border-e border-line bg-[color-mix(in_oklab,var(--bg)_70%,transparent)] backdrop-blur-xl lg:flex">
       <Link href="/" className="flex items-center gap-3 px-5 pb-6 pt-6">
@@ -167,10 +176,10 @@ function Sidebar() {
                           );
                         })}
                         <li>
-                          <button onClick={openNewVenture} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink-4 hover:text-ink-2">
+                          <Link href="/intake" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink-4 hover:text-ink-2">
                             <Plus className="h-3 w-3" />
                             {t("action.newVenture")}
-                          </button>
+                          </Link>
                         </li>
                       </ul>
                     )}
@@ -309,6 +318,7 @@ function MobileNav() {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {[
+                  { href: "/intake", label: "nav.intake" as MessageKey, icon: MessagesSquare },
                   { href: "/runs", label: "nav.runs" as MessageKey, icon: Rocket },
                   { href: "/memory", label: "nav.memory" as MessageKey, icon: Brain },
                   { href: "/settings", label: "nav.settings" as MessageKey, icon: Settings },

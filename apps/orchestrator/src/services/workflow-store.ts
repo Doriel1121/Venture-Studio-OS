@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { AgentRole, ApprovalType, ArtifactType, RunStatus, TaskStatus } from "@vsos/shared";
-import { agentTasks, approvals, artifacts, workflowRuns, type Database } from "@vsos/db";
+import { agentTasks, approvals, artifacts, changeLog, workflowRuns, type Database } from "@vsos/db";
 import { NotFoundError, RunCancelledError } from "../errors.js";
 
 export type RunRow = typeof workflowRuns.$inferSelect;
@@ -129,9 +129,16 @@ export class WorkflowStore {
     content: string;
     data: Record<string, unknown>;
     metadata: Record<string, unknown>;
+    /** Distinguishes revisions of one task (e.g. after a QA fix round); same key → same artifact. */
+    revisionKey?: string;
   }): Promise<ArtifactRow> {
-    // Idempotent per task: re-running the learn node returns the artifact already saved for this task.
-    const [existing] = await this.db.select().from(artifacts).where(eq(artifacts.taskId, input.taskId)).limit(1);
+    // Idempotent per task revision: re-running the learn node returns the artifact already saved for it.
+    const revisionKey = input.revisionKey ?? "0";
+    const [existing] = await this.db
+      .select()
+      .from(artifacts)
+      .where(and(eq(artifacts.taskId, input.taskId), sql`coalesce(${artifacts.metadata}->>'revisionKey', '0') = ${revisionKey}`))
+      .limit(1);
     if (existing) return existing;
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`artifact:${input.productId}:${input.type}:${input.title}`}))`);
@@ -141,7 +148,7 @@ export class WorkflowStore {
         .where(and(eq(artifacts.productId, input.productId), eq(artifacts.type, input.type), eq(artifacts.title, input.title)));
       const [row] = await tx
         .insert(artifacts)
-        .values({ ...input, version: (v?.v ?? 0) + 1 })
+        .values({ productId: input.productId, taskId: input.taskId, type: input.type, title: input.title, content: input.content, data: input.data, metadata: { ...input.metadata, revisionKey }, version: (v?.v ?? 0) + 1 })
         .returning();
       return row!;
     });
@@ -166,6 +173,26 @@ export class WorkflowStore {
       if (!current || (fromRun && current.runId !== runId)) picked.set(artifact.type, { ...artifact, runId: rid });
     }
     return [...picked.values()];
+  }
+
+  /** All artifacts of a type produced in this run (e.g. every Dev change set); falls back to the venture's latest. */
+  async runArtifactsOfType(productId: string, runId: string, type: ArtifactType, fallbackLimit = 5): Promise<{ rows: ArtifactRow[]; fromRun: boolean }> {
+    const inRun = await this.db
+      .select({ artifact: artifacts })
+      .from(artifacts)
+      .innerJoin(agentTasks, eq(artifacts.taskId, agentTasks.id))
+      .where(and(eq(artifacts.productId, productId), eq(artifacts.type, type), eq(agentTasks.runId, runId)))
+      .orderBy(asc(artifacts.createdAt));
+    if (inRun.length) return { rows: inRun.map((r) => r.artifact), fromRun: true };
+    const rows = await this.db.select().from(artifacts).where(and(eq(artifacts.productId, productId), eq(artifacts.type, type))).orderBy(desc(artifacts.createdAt)).limit(fallbackLimit);
+    return { rows, fromRun: false };
+  }
+
+  /** Change-log entries of this run (draft PRs, previews…); for runs without their own changes, the venture's recent ones. */
+  async runChanges(runId: string, productId: string) {
+    const own = await this.db.select().from(changeLog).where(eq(changeLog.runId, runId)).orderBy(asc(changeLog.createdAt));
+    if (own.length) return own;
+    return this.db.select().from(changeLog).where(eq(changeLog.productId, productId)).orderBy(desc(changeLog.createdAt)).limit(20);
   }
 
   async runStatus(runId: string): Promise<RunStatus> {

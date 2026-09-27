@@ -1,3 +1,4 @@
+import { blueprintTaskLine } from "../blueprint.js";
 import { readUpstream } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { mockPrd } from "./mock.js";
@@ -44,6 +45,8 @@ function taskBrief(ctx: AgentContext): string {
   );
   if (ctx.ceoFeedback.length) lines.push("Address every point in <ceo_feedback> explicitly.");
   if (ctx.previousAttempt) lines.push("Revise <previous_attempt>: fix every reviewer issue, keep ids and good content stable.");
+  const blueprint = blueprintTaskLine("cpo", ctx.blueprint);
+  if (blueprint) lines.push(blueprint);
   return lines.join("\n");
 }
 

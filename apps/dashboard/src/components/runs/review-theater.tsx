@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, CheckCircle2, FileSearch, Gavel, Lightbulb, ListChecks, OctagonAlert, ScanLine, ShieldAlert, ShieldCheck, Sparkles, XCircle } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, FileSearch, Gavel, Lightbulb, ListChecks, OctagonAlert, ScanLine, ShieldAlert, ShieldCheck, Sparkles, SquareTerminal, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
@@ -13,6 +13,16 @@ import { taskState, type StageView } from "./run-model";
 import { StatePill } from "./stage-timeline";
 
 const humanize = (id: string) => id.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+/** QA verdicts (failing sandbox checks) are stored as validation reviews flagged `qa: true`. */
+const isQa = (v: CriticVerdict) => (v as CriticVerdict & { qa?: boolean }).qa === true;
+
+/** "`pnpm test` exited with 1:\n<output tail>" → parts. Unparseable issues keep their text as output. */
+function parseCheck(issue: string): { command: string | null; exitCode: string | null; output: string } {
+  const m = /^`([^`]+)` exited with (-?\d+):?\n?([\s\S]*)$/.exec(issue);
+  if (!m) return { command: null, exitCode: null, output: issue };
+  return { command: m[1]!, exitCode: m[2]!, output: m[3]!.replace(/^\n+|\s+$/g, "") };
+}
 
 export function ReviewTheater({ stage, taskId, onSelectTask, agent }: { stage: StageView; taskId: string | null; onSelectTask: (id: string) => void; agent: AgentInfo | null }) {
   const { t } = useI18n();
@@ -133,8 +143,9 @@ function AttemptStrip({ reviews, idx, onPick, threshold }: { reviews: CriticVerd
     <div className="-mx-1 mb-6 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t("runs:theater.attempts")}>
       {reviews.map((r, i) => {
         const active = i === idx;
-        const Icon = r.source === "validation" ? FileSearch : r.passed ? ShieldCheck : ShieldAlert;
-        const tone = r.passed ? "var(--good-ink)" : r.weightedScore >= threshold * 0.66 ? "var(--warning)" : "var(--critical-ink)";
+        const qa = isQa(r);
+        const Icon = qa ? SquareTerminal : r.source === "validation" ? FileSearch : r.passed ? ShieldCheck : ShieldAlert;
+        const tone = qa ? "var(--critical-ink)" : r.passed ? "var(--good-ink)" : r.weightedScore >= threshold * 0.66 ? "var(--warning)" : "var(--critical-ink)";
         return (
           <button
             key={`${r.round ?? 0}-${r.attempt}-${i}`}
@@ -152,10 +163,14 @@ function AttemptStrip({ reviews, idx, onPick, threshold }: { reviews: CriticVerd
                 {(r.round ?? 0) > 0 ? t("runs:theater.attemptRound", { attempt: r.attempt, round: r.round ?? 0 }) : t("runs:theater.attempt", { attempt: r.attempt })}
               </span>
               <span className="block text-[11px] text-ink-3">
-                {r.source === "validation" ? t("runs:verdict.validation") : t("runs:verdict.critic")} · {r.passed ? t("runs:verdict.passed") : t("runs:verdict.failed")}
+                {qa ? t("runs:verdict.qa") : r.source === "validation" ? t("runs:verdict.validation") : t("runs:verdict.critic")} · {qa ? t("runs:rec.status.failed") : r.passed ? t("runs:verdict.passed") : t("runs:verdict.failed")}
               </span>
             </span>
-            <span className="num ms-1 text-[17px] font-semibold tabular text-ink-1">{r.weightedScore.toFixed(1)}</span>
+            {qa ? (
+              <XCircle className="ms-1 h-4 w-4 text-critical-ink" aria-hidden />
+            ) : (
+              <span className="num ms-1 text-[17px] font-semibold tabular text-ink-1">{r.weightedScore.toFixed(1)}</span>
+            )}
             {active && <motion.span layoutId="attempt-underline" className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-accent" />}
           </button>
         );
@@ -164,8 +179,65 @@ function AttemptStrip({ reviews, idx, onPick, threshold }: { reviews: CriticVerd
   );
 }
 
+function QaView({ verdict }: { verdict: CriticVerdict }) {
+  const { t } = useI18n();
+  const source = verdict.blockingIssues.length ? verdict.blockingIssues : verdict.validationIssues ?? [];
+  const checks = source.map(parseCheck);
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 rounded-2xl border border-critical/30 bg-critical/[0.07] p-5 sm:flex-row sm:items-start">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-critical/35 bg-critical/15 text-critical-ink">
+          <SquareTerminal className="h-5 w-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-critical/30 bg-critical/10 px-2.5 py-1 text-[12px] font-medium text-critical-ink">
+              <XCircle className="h-3.5 w-3.5" aria-hidden />
+              {t("runs:verdict.qaFailed")}
+            </span>
+            <span className="rounded-full border border-line-strong px-2 py-0.5 text-[11.5px] tabular text-ink-2">{t("runs:verdict.qaCommands", { count: checks.length })}</span>
+          </div>
+          <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">{t("runs:verdict.qaHint")}</p>
+          {verdict.summary && (
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3" dir="auto">
+              {verdict.summary}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <ol className="space-y-3">
+        {checks.map((c, i) => (
+          <li key={i} className="overflow-hidden rounded-2xl border border-line-strong bg-[#07080c]">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5" dir="ltr">
+              <code className="min-w-0 truncate font-mono text-[12.5px] text-ink-1">
+                <span className="select-none text-ink-4">$ </span>
+                {c.command ?? "sandbox"}
+              </code>
+              {c.exitCode !== null && (
+                <span className="shrink-0 rounded-full border border-critical/30 bg-critical/10 px-2 py-px font-mono text-[11px] text-critical-ink">{t("runs:verdict.qaExit", { code: c.exitCode })}</span>
+              )}
+            </div>
+            <div className="px-4 pb-1 pt-2 text-[10.5px] uppercase tracking-[0.12em] text-ink-4">{t("runs:verdict.qaOutput")}</div>
+            {c.output ? (
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words px-4 pb-4 text-start font-mono text-[12px] leading-relaxed text-ink-2" dir="ltr" tabIndex={0}>
+                {c.output}
+              </pre>
+            ) : (
+              <p className="px-4 pb-4 text-[12px] text-ink-4">{t("runs:verdict.qaNoOutput")}</p>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <Findings icon={<ListChecks className="h-4 w-4 text-warning" />} title={t("runs:verdict.qaFixes")} items={verdict.requiredChanges} tone="warning" />
+    </div>
+  );
+}
+
 function VerdictView({ verdict, agent, threshold }: { verdict: CriticVerdict; agent: AgentInfo | null; threshold: number }) {
   const { t } = useI18n();
+  if (isQa(verdict)) return <QaView verdict={verdict} />;
   const rubric = agent?.rubric.criteria ?? [];
   const byId = new Map(verdict.criteria.map((c) => [c.criterionId, c]));
   const rows = [

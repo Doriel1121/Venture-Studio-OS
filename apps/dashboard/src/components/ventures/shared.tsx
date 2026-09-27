@@ -100,9 +100,10 @@ export const ARTIFACT_ROLE: Record<ArtifactType, AgentRole> = {
   code_change: "dev",
   pull_request: "dev",
   campaign: "cmo",
+  release_plan: "devops",
 };
 
-export const ARTIFACT_ORDER: ArtifactType[] = ["research_report", "prd", "design_spec", "architecture", "code_change", "pull_request", "campaign"];
+export const ARTIFACT_ORDER: ArtifactType[] = ["research_report", "prd", "design_spec", "architecture", "code_change", "pull_request", "release_plan", "campaign"];
 
 /** "https://github.com/a/b" → "github.com/a/b" */
 export function prettyUrl(url: string) {

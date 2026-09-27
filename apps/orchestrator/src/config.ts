@@ -37,6 +37,7 @@ const EnvSchema = z.object({
   MODEL_DEV: z.string().optional(),
   MODEL_CMO: z.string().optional(),
   MODEL_CRITIC: z.string().optional(),
+  MODEL_DEVOPS: z.string().optional(),
   MODEL_WEB_RESEARCH: z.string().optional(),
   EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   /** JSON map overriding/adding prices: {"openai:gpt-5":{"inputPerMTok":1.25,"outputPerMTok":10}} */
@@ -48,6 +49,22 @@ const EnvSchema = z.object({
 
   /** Hard cap for a single run, independent of the product's monthly budget. */
   RUN_COST_LIMIT_USD: z.coerce.number().positive().default(25),
+
+  // ─── Action layer (real-world effects) ─────────────────────────────────────
+  /** `mock` (default): every action is simulated and labelled. `live`: connected integrations really execute. */
+  ACTIONS_MODE: z.enum(["mock", "live"]).default("mock"),
+  /** 32 bytes, base64. Encrypts integration credentials at rest. Generate: pnpm --filter @vsos/orchestrator vault:keygen */
+  VAULT_KEY: z.string().optional(),
+  /** Secrets that verify inbound webhooks (requests without a valid signature are rejected). */
+  GITHUB_WEBHOOK_SECRET: z.string().min(16).optional(),
+  SENTRY_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Docker sandbox for running agent code. */
+  SANDBOX_ENABLED: bool.default(true),
+  SANDBOX_IMAGE: z.string().default("node:22-bookworm-slim"),
+  /** Image with browser system dependencies for Playwright E2E runs (the matching browser is installed per run). */
+  PLAYWRIGHT_IMAGE: z.string().default("mcr.microsoft.com/playwright:v1.55.0-noble"),
+  /** Where binary assets (UI recordings, screenshots, reports) are stored. Relative paths resolve from the repo root. */
+  ASSETS_DIR: z.string().default("data/assets"),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

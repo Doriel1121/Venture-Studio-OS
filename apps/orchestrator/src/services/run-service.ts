@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { AGENT_ROLES, WORKFLOW_GRAPHS } from "@vsos/shared";
+import { AGENT_ROLES, ProductBlueprintSchema, WORKFLOW_GRAPHS } from "@vsos/shared";
 import { approvals, products, workflowRuns, type Database } from "@vsos/db";
 import { resolvePipeline } from "../agents/registry.js";
 import { AppError, ConflictError, NotFoundError } from "../errors.js";
@@ -8,6 +8,7 @@ import type { RunInput } from "../graph/engine.js";
 import type { WorkflowQueue } from "../queue/queue.js";
 import type { BudgetService } from "./budget.js";
 import type { EventBus } from "./events.js";
+import type { ActionGateway } from "../actions/gateway.js";
 
 export const CreateRunSchema = z.object({
   graph: z.enum(WORKFLOW_GRAPHS).default("build"),
@@ -36,12 +37,14 @@ export class RunService {
     private readonly queue: WorkflowQueue,
     private readonly budget: BudgetService,
     private readonly events: EventBus,
+    private readonly actions?: ActionGateway,
   ) {}
 
   async create(productId: string, raw: CreateRunInput) {
     const input = CreateRunSchema.parse(raw);
-    const [product] = await this.db.select({ id: products.id, name: products.name }).from(products).where(eq(products.id, productId));
+    const [product] = await this.db.select({ id: products.id, name: products.name, blueprint: products.blueprint }).from(products).where(eq(products.id, productId));
     if (!product) throw new NotFoundError("Product", productId);
+    const sealed = ProductBlueprintSchema.safeParse(product.blueprint);
     const pipeline = (() => {
       try {
         return resolvePipeline(input.graph, input.stages);
@@ -58,6 +61,7 @@ export class RunService {
         instructions: input.instructions,
       },
       costLimitUsd: input.costLimitUsd,
+      blueprint: sealed.success ? sealed.data : null,
     };
     const id = crypto.randomUUID();
     const [run] = await this.db
@@ -114,7 +118,11 @@ export class RunService {
       message: `CEO ${input.decision} "${approval.title}"${input.note ? `: ${input.note}` : ""}`,
       data: { approvalId, type: approval.type },
     });
-    if (!approval.runId) return approval;
+    if (!approval.runId) {
+      // A standalone real-world action (not part of a mission): the gateway executes it now, re-checking the kill switch.
+      if (approval.type === "action" && this.actions) await this.actions.executeApproved(approval.id);
+      return approval;
+    }
 
     const isBudgetStop = approval.type === "budget" && approval.taskId === null;
     if (isBudgetStop) {

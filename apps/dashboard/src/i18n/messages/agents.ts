@@ -4,7 +4,7 @@ import { defineMessages } from "../define";
 export const agents = defineMessages({
   en: {
     eyebrow: "The team",
-    title: "Seven specialists, one standard",
+    title: "Eight specialists, one standard",
     subtitle: "Every agent owns one artifact, builds on the work before it and answers to the same critic. Nothing reaches you until it clears its rubric.",
     "summary.members": "Agents",
     "summary.tasks": "Tasks this studio",
@@ -18,6 +18,7 @@ export const agents = defineMessages({
     "pipeline.build": "Build pipeline",
     "pipeline.growth": "Growth loop",
     "pipeline.review": "Reviews every output",
+    "pipeline.release": "Release",
     "pipeline.legendFlow": "Hand-off",
     "pipeline.legendReview": "Critic review",
     "pipeline.legendLoop": "Learning loop",
@@ -29,6 +30,7 @@ export const agents = defineMessages({
     "desc.cto": "Turns the PRD and design into a production architecture — drivers, ADRs, components, data model, APIs, security, observability, capacity, reliability, cost and testing — plus a dependency-ordered queue of PR-sized work items for Dev.",
     "desc.dev": "Implements one CTO work item at a time as a complete, tested, reviewable change set — full files, tests mapped to acceptance criteria, migrations with rollback, config and rollout — packaged as a Conventional Commits pull request for your approval.",
     "desc.cmo": "Plans organic-first growth: funnel model, positioning and messaging, community-compliant channels, AI-assisted content with ready-to-post copy, a gated budget request, experiments with kill criteria, KPIs, measurement and a learning loop.",
+    "desc.devops": "Turns merged pull requests into a safe production release: runs Playwright end-to-end tests in the sandbox and records a video of every test, sends failing checks back to Dev for a fix, then writes a release plan with the test matrix, go / no-go criteria, rollout, monitoring and rollback — gated on your approval.",
     "desc.critic": "Reviews every output against the producing agent's rubric, scoring each criterion with a rationale, listing blocking issues and required changes. Pass or fail is computed from the weighted score and the blocking criteria — never by the model's say-so.",
 
     "status.working": "Working now",
@@ -141,7 +143,7 @@ export const agents = defineMessages({
   },
   he: {
     eyebrow: "הצוות",
-    title: "שבעה מומחים, רף אחד",
+    title: "שמונה מומחים, רף אחד",
     subtitle: "כל סוכן אחראי על תוצר אחד, בונה על העבודה שלפניו ונבחן מול אותו מבקר. שום דבר לא מגיע אליך לפני שעבר את המחוון שלו.",
     "summary.members": "סוכנים",
     "summary.tasks": "משימות בסטודיו",
@@ -155,6 +157,7 @@ export const agents = defineMessages({
     "pipeline.build": "צנרת הבנייה",
     "pipeline.growth": "לולאת הצמיחה",
     "pipeline.review": "בודק כל תוצר",
+    "pipeline.release": "שחרור",
     "pipeline.legendFlow": "העברת עבודה",
     "pipeline.legendReview": "בדיקת המבקר",
     "pipeline.legendLoop": "לולאת למידה",
@@ -166,6 +169,7 @@ export const agents = defineMessages({
     "desc.cto": "הופך את הדרישות והעיצוב לארכיטקטורת ייצור — מניעים, החלטות ארכיטקטורה, רכיבים, מודל נתונים, ממשקים, אבטחה, ניטור, קיבולת, אמינות, עלות ובדיקות — ולתור מסודר לפי תלויות של פריטי עבודה בגודל PR עבור המפתח.",
     "desc.dev": "מממש פריט עבודה אחד של ה-CTO בכל פעם כסט שינויים שלם, בדוק וניתן לסקירה — קבצים מלאים, בדיקות הממופות לקריטריוני קבלה, מיגרציות עם אפשרות חזרה, תצורה ופריסה — ארוז כבקשת מיזוג בתקן Conventional Commits לאישורך.",
     "desc.cmo": "מתכנן צמיחה אורגנית קודם כול: מודל משפך, מיצוב ומסרים, ערוצים שמכבדים את כללי הקהילה, תוכן בסיוע AI עם טקסטים מוכנים לפרסום, בקשת תקציב שממתינה לאישורך, ניסויים עם תנאי עצירה, מדדי מפתח, מדידה ולולאת למידה.",
+    "desc.devops": "הופך בקשות מיזוג שמוזגו לשחרור בטוח לייצור: מריץ בדיקות קצה-לקצה ב-Playwright בארגז החול ומקליט וידאו של כל בדיקה, מחזיר בדיקות שנכשלו למפתח לתיקון, ואז כותב תוכנית שחרור עם מטריצת הבדיקות, קריטריוני Go / No-Go, פריסה, ניטור ותוכנית חזרה — בכפוף לאישורך.",
     "desc.critic": "בודק כל תוצר מול המחוון של הסוכן שהפיק אותו, נותן ציון לכל קריטריון עם נימוק, ומפרט בעיות חוסמות ושינויים נדרשים. עבר או נכשל מחושב מהציון המשוקלל ומהקריטריונים החוסמים — לעולם לא לפי דברי המודל.",
 
     "status.working": "עובד עכשיו",
@@ -278,7 +282,7 @@ export const agents = defineMessages({
   },
   es: {
     eyebrow: "El equipo",
-    title: "Siete especialistas, un solo estándar",
+    title: "Ocho especialistas, un solo estándar",
     subtitle: "Cada agente es dueño de un entregable, construye sobre el trabajo anterior y responde ante el mismo crítico. Nada te llega hasta que supera su rúbrica.",
     "summary.members": "Agentes",
     "summary.tasks": "Tareas del estudio",
@@ -292,6 +296,7 @@ export const agents = defineMessages({
     "pipeline.build": "Pipeline de construcción",
     "pipeline.growth": "Ciclo de crecimiento",
     "pipeline.review": "Revisa cada entregable",
+    "pipeline.release": "Lanzamiento",
     "pipeline.legendFlow": "Traspaso",
     "pipeline.legendReview": "Revisión del crítico",
     "pipeline.legendLoop": "Ciclo de aprendizaje",
@@ -303,6 +308,7 @@ export const agents = defineMessages({
     "desc.cto": "Convierte el PRD y el diseño en una arquitectura de producción — impulsores, ADR, componentes, modelo de datos, APIs, seguridad, observabilidad, capacidad, fiabilidad, coste y pruebas — y en una cola de tareas del tamaño de un PR, ordenada por dependencias, para Dev.",
     "desc.dev": "Implementa un elemento de trabajo del CTO a la vez como un conjunto de cambios completo, probado y revisable — archivos completos, pruebas ligadas a los criterios de aceptación, migraciones con reversión, configuración y despliegue — empaquetado como pull request con Conventional Commits para tu aprobación.",
     "desc.cmo": "Planifica un crecimiento orgánico primero: modelo de embudo, posicionamiento y mensajes, canales que respetan las normas de cada comunidad, contenido asistido por IA con textos listos para publicar, una solicitud de presupuesto sujeta a tu aprobación, experimentos con criterios de corte, KPIs, medición y un ciclo de aprendizaje.",
+    "desc.devops": "Convierte los pull requests fusionados en un lanzamiento seguro a producción: ejecuta pruebas end-to-end con Playwright en el sandbox y graba un vídeo de cada prueba, devuelve a Dev las comprobaciones fallidas para que las corrija y redacta un plan de lanzamiento con la matriz de pruebas, criterios de go / no-go, despliegue, monitorización y reversión, sujeto a tu aprobación.",
     "desc.critic": "Revisa cada entregable contra la rúbrica del agente que lo produjo, puntúa cada criterio con una justificación y enumera problemas bloqueantes y cambios requeridos. Aprobar o suspender se calcula a partir de la puntuación ponderada y los criterios bloqueantes, nunca por la palabra del modelo.",
 
     "status.working": "Trabajando ahora",

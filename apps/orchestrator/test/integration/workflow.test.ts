@@ -66,7 +66,7 @@ describe("build workflow (mock LLM, real Postgres + checkpointer)", () => {
     productId = await createProduct(c);
   });
 
-  it("runs Researcher → CPO → CDO → CTO → Dev, pausing at every CEO gate, and learns", async () => {
+  it("runs Researcher → CPO → CDO → CTO → Dev → DevOps, pausing at every CEO gate, and learns", async () => {
     const run = await c.runs.create(productId, { goal: "Validate, define, design and architect the OptiFlow AI MVP", maxDevWorkItems: 2 });
 
     // Research has no gate, so the first stop is the PRD.
@@ -75,17 +75,17 @@ describe("build workflow (mock LLM, real Postgres + checkpointer)", () => {
     expect((await runRow(c, run.id)).status).toBe("paused");
 
     const gates = await approveAll(c, run.id);
-    expect(gates).toEqual(["prd", "design", "architecture", "pull_request", "pull_request"]);
+    expect(gates).toEqual(["prd", "design", "architecture", "pull_request", "pull_request", "release"]);
     expect((await runRow(c, run.id)).status).toBe("completed");
 
     const produced = await c.db.select({ type: artifacts.type, data: artifacts.data }).from(artifacts).where(eq(artifacts.productId, productId));
-    expect(produced.map((a) => a.type).sort()).toEqual(["architecture", "code_change", "code_change", "design_spec", "prd", "research_report"]);
+    expect(produced.map((a) => a.type).sort()).toEqual(["architecture", "code_change", "code_change", "design_spec", "prd", "release_plan", "research_report"]);
     // Artifacts store the structured output for downstream agents.
     const prd = produced.find((a) => a.type === "prd")!;
     expect(getAgent("cpo").schema.safeParse(prd.data).success).toBe(true);
 
     const tasks = await c.db.select().from(agentTasks).where(eq(agentTasks.runId, run.id));
-    expect(tasks).toHaveLength(6);
+    expect(tasks).toHaveLength(7);
     expect(tasks.every((t) => t.status === "completed")).toBe(true);
     expect(new Set(tasks.filter((t) => t.agentRole === "dev").map((t) => t.workItemKey))).toEqual(new Set(["wi-data-model", "wi-experiment-api"]));
 

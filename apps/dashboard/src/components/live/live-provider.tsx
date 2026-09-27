@@ -21,7 +21,7 @@ const LiveContext = createContext<LiveValue>({ state: "connecting", events: [], 
 export const useLive = () => useContext(LiveContext);
 
 /** Events that change what server components show: refresh the route when they arrive. */
-const REFRESH_ON = new Set(["stage.started", "stage.completed", "review.passed", "review.failed", "approval.requested", "approval.approved", "approval.rejected", "run.completed", "run.failed", "run.cancelled", "run.queued", "budget.exceeded"]);
+const REFRESH_ON = new Set(["stage.started", "stage.completed", "review.passed", "review.failed", "approval.requested", "approval.approved", "approval.rejected", "run.completed", "run.failed", "run.cancelled", "run.queued", "budget.exceeded", "qa.failed", "actions.completed", "action.succeeded", "action.failed", "action.denied", "change.recorded", "kill_switch.engaged", "kill_switch.released"]);
 const ACTIVE_WINDOW_MS = 20_000;
 
 export function LiveProvider({ children, initialEvents = [] }: { children: ReactNode; initialEvents?: AgentEvent[] }) {

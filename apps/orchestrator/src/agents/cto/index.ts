@@ -1,3 +1,4 @@
+import { blueprintTaskLine } from "../blueprint.js";
 import { topoSort } from "../common.js";
 import { readUpstream } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
@@ -50,6 +51,8 @@ function taskBrief(ctx: AgentContext): string {
   );
   if (ctx.previousAttempt) lines.push("A previous attempt was rejected: fix every issue in <previous_attempt> while keeping what was good.");
   if (ctx.ceoFeedback.length) lines.push("Address every point in <ceo_feedback> explicitly.");
+  const blueprint = blueprintTaskLine("cto", ctx.blueprint);
+  if (blueprint) lines.push(blueprint);
   return lines.join("\n\n");
 }
 

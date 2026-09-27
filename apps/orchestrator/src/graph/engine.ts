@@ -1,6 +1,6 @@
 import { Command } from "@langchain/langgraph";
 import type pg from "pg";
-import type { AgentRole } from "@vsos/shared";
+import type { AgentRole, ProductBlueprint } from "@vsos/shared";
 import type { RunOptions } from "../agents/types.js";
 import { AppError, BudgetExceededError, RunCancelledError } from "../errors.js";
 import type { Logger } from "../logger.js";
@@ -12,6 +12,8 @@ export interface RunInput {
   pipeline: AgentRole[];
   options: RunOptions;
   costLimitUsd?: number;
+  /** Snapshot of the approved blueprint at queue time. Missing on runs created before intake. */
+  blueprint?: ProductBlueprint | null;
 }
 
 export class RunLockedError extends AppError {
@@ -50,6 +52,7 @@ export class WorkflowEngine {
       goal: run.goal,
       options: input.options,
       pipeline: input.pipeline,
+      blueprint: input.blueprint ?? null,
     });
   }
 

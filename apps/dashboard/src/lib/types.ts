@@ -5,6 +5,7 @@ import type {
   ArtifactType,
   MemoryKind,
   MemoryScope,
+  ProductBlueprint,
   ProductProfile,
   ProductStatus,
   RunStatus,
@@ -12,7 +13,7 @@ import type {
   WorkflowGraph,
 } from "@vsos/shared";
 
-export type { AgentRole, ApprovalStatus, ApprovalType, ArtifactType, MemoryKind, MemoryScope, ProductProfile, ProductStatus, RunStatus, TaskStatus, WorkflowGraph };
+export type { AgentRole, ApprovalStatus, ApprovalType, ArtifactType, MemoryKind, MemoryScope, ProductBlueprint, ProductProfile, ProductStatus, RunStatus, TaskStatus, WorkflowGraph };
 
 /** DTOs returned by the orchestrator API (dates arrive as ISO strings). */
 
@@ -73,6 +74,8 @@ export interface Run {
 export interface CriticVerdict {
   attempt: number;
   round?: number;
+  /** True when this review is a failed sandbox check (QA loop), not a critic verdict. */
+  qa?: boolean;
   source: "validation" | "critic";
   weightedScore: number;
   passed: boolean;
@@ -127,6 +130,8 @@ export interface Approval {
     reason?: string;
     workItem?: { id: string; title: string } | null;
     review?: { weightedScore: number; passed: boolean; summary: string; blockingIssues: string[]; requiredChanges: string[]; strengths: string[] };
+    /** Present on `type === "action"`: the real-world action awaiting the CEO. */
+    action?: { invocationId: string; toolId: string; integration: string; risk: string; riskFactors: string[]; policyReason: string; executionMode: "mock" | "live" };
   };
 }
 
@@ -162,6 +167,7 @@ export interface ProductDetail {
   status: ProductStatus;
   repoUrl: string | null;
   profile: ProductProfile;
+  blueprint: ProductBlueprint | null;
   latestMetrics: MetricsSnapshot | null;
   previousMetrics: MetricsSnapshot | null;
   budget: BudgetStatus;

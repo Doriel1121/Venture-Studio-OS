@@ -13,6 +13,7 @@ import { useShell } from "../shell/shell-context";
 import { AgentAvatar, RelativeTime } from "../ui/domain";
 import { Tabs } from "../ui/interactive";
 import { Button, EmptyState, Panel, cn } from "../ui/primitives";
+import type { Asset } from "../media/types";
 import { ArtifactsTab } from "./artifacts-tab";
 import { EditVentureDialog, RecordMetricsDialog } from "./dialogs";
 import { KnowledgeTab } from "./knowledge-tab";
@@ -32,6 +33,7 @@ export function ControlCenter({
   runDetails,
   approvals,
   memories,
+  recordings = null,
   initialTab,
 }: {
   product: ProductDetail;
@@ -42,6 +44,7 @@ export function ControlCenter({
   runDetails: RunDetail[];
   approvals: Approval[];
   memories: Memory[];
+  recordings?: Asset[] | null;
   initialTab: Tab;
 }) {
   const { t } = useI18n();
@@ -92,8 +95,8 @@ export function ControlCenter({
           />
           <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
             {tab === "overview" && <OverviewTab product={product} metrics={metrics} spend={spend} usage={usage} onRecord={() => setRecordOpen(true)} />}
-            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} />}
-            {tab === "artifacts" && <ArtifactsTab artifacts={product.artifacts} />}
+            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} recordings={recordings} blueprint={product.blueprint ?? null} />}
+            {tab === "artifacts" && <ArtifactsTab artifacts={product.artifacts} recordings={recordings} />}
             {tab === "knowledge" && <KnowledgeTab product={product} onEdit={() => setEditOpen(true)} />}
             {tab === "memory" && <MemoryTab memories={memories} />}
           </motion.div>

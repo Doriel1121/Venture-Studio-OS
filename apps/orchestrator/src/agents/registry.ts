@@ -5,6 +5,7 @@ import { agent as cdo } from "./cdo/index.js";
 import { agent as cto } from "./cto/index.js";
 import { agent as dev } from "./dev/index.js";
 import { agent as cmo } from "./cmo/index.js";
+import { agent as devops } from "./devops/index.js";
 import type { AnyAgentDefinition } from "./types.js";
 
 export const AGENTS: Record<AgentRole, AnyAgentDefinition | undefined> = {
@@ -14,6 +15,7 @@ export const AGENTS: Record<AgentRole, AnyAgentDefinition | undefined> = {
   cto,
   dev,
   cmo,
+  devops,
   critic: undefined, // the critic is not a pipeline stage; it reviews every stage
 };
 
@@ -25,8 +27,9 @@ export function getAgent(role: AgentRole): AnyAgentDefinition {
 
 /** Default stage order per workflow. A run may start part-way (e.g. from "cto") via its options. */
 export const PIPELINES: Record<WorkflowGraph, AgentRole[]> = {
-  build: ["researcher", "cpo", "cdo", "cto", "dev"],
+  build: ["researcher", "cpo", "cdo", "cto", "dev", "devops"],
   growth: ["researcher", "cmo"],
+  release: ["devops"],
 };
 
 export function resolvePipeline(graph: WorkflowGraph, stages?: AgentRole[] | null): AgentRole[] {
