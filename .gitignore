@@ -7,3 +7,6 @@ dist/
 .env.local
 next-env.d.ts
 .k1/
+
+# Binary assets produced by agents (recordings, screenshots)
+data/

@@ -1,7 +1,7 @@
 // Domain vocabulary shared by the database, the orchestrator and the dashboard.
 // The database enums are generated from these arrays, so they are the single source of truth.
 
-export const AGENT_ROLES = ["researcher", "cpo", "cdo", "cto", "dev", "cmo", "critic"] as const;
+export const AGENT_ROLES = ["researcher", "cpo", "cdo", "cto", "dev", "cmo", "critic", "devops"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
 export const PRODUCT_STATUSES = ["idea", "validating", "building", "launched", "scaling", "paused", "archived"] as const;
@@ -23,7 +23,7 @@ export const TASK_STATUSES = [
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 /** `action` = a real-world side effect (open a PR, deploy, charge…) awaiting the CEO. */
-export const APPROVAL_TYPES = ["prd", "design", "architecture", "budget", "pull_request", "escalation", "action", "other"] as const;
+export const APPROVAL_TYPES = ["prd", "design", "architecture", "budget", "pull_request", "escalation", "action", "release", "other"] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
 export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "expired"] as const;
@@ -47,6 +47,7 @@ export const ARTIFACT_TYPES = [
   "code_change",
   "pull_request",
   "campaign",
+  "release_plan",
 ] as const;
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 
@@ -56,7 +57,8 @@ export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 export const BUDGET_CATEGORIES = ["llm", "content", "distribution", "infra", "other"] as const;
 export type BudgetCategory = (typeof BUDGET_CATEGORIES)[number];
 
-export const WORKFLOW_GRAPHS = ["build", "growth"] as const;
+/** build: research → code (→ release); growth: research → campaign; release: ship already-built work. */
+export const WORKFLOW_GRAPHS = ["build", "growth", "release"] as const;
 export type WorkflowGraph = (typeof WORKFLOW_GRAPHS)[number];
 
 // ─── Action layer (Phase 5): integrations, guarded tools, autonomy, audit trails ──
@@ -136,6 +138,10 @@ export type IncidentSeverity = (typeof INCIDENT_SEVERITIES)[number];
 
 export const INCIDENT_STATUSES = ["open", "triaging", "fixing", "fix_proposed", "resolved", "ignored", "regressed"] as const;
 export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+
+/** Binary outputs stored outside Postgres (UI recordings, screenshots, test reports). */
+export const ASSET_KINDS = ["video", "image", "report", "log"] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Dimension of every memory embedding. Changing it requires a migration and re-embedding all memories. */
 export const EMBEDDING_DIMENSIONS = 1536;

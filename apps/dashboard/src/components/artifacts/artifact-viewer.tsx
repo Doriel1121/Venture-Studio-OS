@@ -12,7 +12,9 @@ import { AgentAvatar, RelativeTime, ScoreRing } from "../ui/domain";
 import { Segmented, useToast } from "../ui/interactive";
 import { Markdown, headingsOf } from "../ui/markdown";
 import { Button, EmptyState, cn } from "../ui/primitives";
+import type { Asset } from "../media/types";
 import { JsonView } from "./json-view";
+import { ReleaseReadiness } from "./release-readiness";
 
 const ROLE_OF: Record<ArtifactType, AgentRole> = {
   research_report: "researcher",
@@ -22,6 +24,7 @@ const ROLE_OF: Record<ArtifactType, AgentRole> = {
   code_change: "dev",
   pull_request: "dev",
   campaign: "cmo",
+  release_plan: "devops",
 };
 
 const slug = (s: string, i: number) =>
@@ -33,7 +36,7 @@ const slug = (s: string, i: number) =>
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.05 * i, duration: 0.6, ease: [0.22, 1, 0.36, 1] as const } });
 
-export function ArtifactViewer({ artifact, versions }: { artifact: Artifact; versions: ArtifactMeta[] }) {
+export function ArtifactViewer({ artifact, versions, recordings = null }: { artifact: Artifact; versions: ArtifactMeta[]; recordings?: Asset[] | null }) {
   const { t, f } = useI18n();
   const toast = useToast();
   const role = ROLE_OF[artifact.type];
@@ -213,6 +216,9 @@ export function ArtifactViewer({ artifact, versions }: { artifact: Artifact; ver
           </div>
         )}
       </motion.header>
+
+      {/* ─── Release readiness (DevOps plans): decision, criteria, E2E specs and their recordings ─── */}
+      {artifact.type === "release_plan" && <ReleaseReadiness data={artifact.data} recordings={recordings} />}
 
       {/* ─── Toolbar ─── */}
       <motion.div {...rise(2)} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

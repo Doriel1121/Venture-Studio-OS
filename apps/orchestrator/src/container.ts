@@ -31,6 +31,7 @@ import type { ToolRegistry } from "./actions/registry.js";
 import { TrailService } from "./actions/trail.js";
 import { Vault } from "./actions/vault.js";
 import { buildToolRegistry } from "./integrations/index.js";
+import { AssetStore } from "./services/assets.js";
 
 export interface ContainerOverrides {
   log?: Logger;
@@ -88,7 +89,8 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
   const killSwitch = new KillSwitch(db);
   const trail = new TrailService(db, events);
   const tools = overrides.tools ?? buildToolRegistry(config, overrides.fetchImpl);
-  const actions = new ActionGateway(db, tools, policies, connections, killSwitch, trail, store, events, log, { mode: overrides.actionsMode ?? config.ACTIONS_MODE });
+  const assets = new AssetStore(db, config.ASSETS_DIR);
+  const actions = new ActionGateway(db, tools, policies, connections, killSwitch, trail, store, events, log, { mode: overrides.actionsMode ?? config.ACTIONS_MODE }, assets);
 
   const githubToken = async (productId: string) => (await connections.resolve(tools.integration("github"), productId)).creds.token;
   const graph = buildWorkflowGraph({ db, store, executor, memory, budget, events, log, actions, fetchImpl: overrides.fetchImpl, githubToken }, checkpointer);
@@ -130,6 +132,7 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     trail,
     tools,
     actions,
+    assets,
     async close() {
       await queue.close();
       await Promise.allSettled([redis.quit(), pool.end()]);

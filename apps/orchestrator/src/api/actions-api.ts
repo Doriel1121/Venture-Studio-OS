@@ -1,9 +1,12 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   ACTION_OUTCOMES,
   ACTION_STATUSES,
+  ASSET_KINDS,
   AUTONOMY_MODES,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -27,7 +30,7 @@ const ScopeSchema = z.string().refine(
     s === "*" ||
     (s.startsWith("category:") && (TOOL_CATEGORIES as readonly string[]).includes(s.slice(9))) ||
     (s.startsWith("risk:") && (TOOL_RISKS as readonly string[]).includes(s.slice(5))) ||
-    /^tool:[a-z]+\.[a-z_]+$/.test(s),
+    /^tool:[a-z]+\.[a-z0-9_]+$/.test(s),
   "scope must be '*', 'category:<category>', 'risk:<risk>' or 'tool:<toolId>'",
 );
 
@@ -287,6 +290,28 @@ export function registerActionRoutes(app: FastifyInstance, c: Container) {
     if (Object.keys(patch).length === 0) throw new AppError("Nothing to update", "validation_error", 400);
     await c.trail.updateIncident(id, patch);
     return { ok: true };
+  });
+
+  // ─── Assets (UI recordings, screenshots, reports) ───────────────────────────
+  app.get("/assets", async (req) => {
+    const q = z.object({ productId: z.string().uuid().optional(), runId: z.string().uuid().optional(), kind: z.enum(ASSET_KINDS).optional(), limit: Limit }).parse(req.query);
+    return c.assets.list(q);
+  });
+
+  app.get("/assets/:id/content", async (req, reply) => {
+    const { id } = Id.parse(req.params);
+    const asset = await c.assets.get(id);
+    const size = (await stat(asset.absolutePath)).size;
+    reply.header("Content-Type", asset.mimeType).header("Accept-Ranges", "bytes").header("Cache-Control", "private, max-age=3600").header("X-Content-SHA256", asset.sha256);
+    // Byte ranges so browsers can seek in videos.
+    const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
+    if (range) {
+      const start = range[1] ? Number(range[1]) : 0;
+      const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return reply.code(416).header("Content-Range", `bytes */${size}`).send();
+      return reply.code(206).header("Content-Range", `bytes ${start}-${end}/${size}`).header("Content-Length", end - start + 1).send(createReadStream(asset.absolutePath, { start, end }));
+    }
+    return reply.header("Content-Length", size).send(createReadStream(asset.absolutePath));
   });
 }
 

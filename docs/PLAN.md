@@ -113,8 +113,18 @@ Each phase ends with a stop for CEO confirmation.
 - Webhooks: GitHub (PR merged → trust) and Sentry (incidents), HMAC-verified, disabled until configured
 - Dashboard: Guardrails (kill switch, autonomy, trust), Integrations (connect/test), Audit trail (actions, changes, incidents)
 
-### Phase 6 — DevOps + QA
-Vercel preview → verify → promote (release graph), Playwright E2E + UI recordings in the sandbox, CI feedback loop to Dev.
+### Phase 6 — DevOps + QA ✅
+- DevOps & QA Lead agent (Claude): release plan with E2E plan (complete Playwright specs), go/no-go criteria that must
+  cite real evidence, deploy steps, rollback, monitoring. Modes: `qa` (this mission's change sets) and `production`
+  (the `release` workflow, launched after merging PRs). Build pipeline: … → dev → devops.
+- `sandbox.run_e2e`: Playwright in the Docker sandbox — the app starts inside the container, tests run with the
+  network OFF, a video per test is recorded and stored as a checksummed asset.
+- QA feedback loop: real failing sandbox checks send the Dev change set back with the exact failures (max 2 rounds);
+  the fixed version is reviewed and approved by the CEO again before any PR opens.
+- Release actions: E2E → Vercel preview per PR → QA report comment on the PR → production promotion
+  (irreversible: always the CEO; blocked unless E2E passed on a real, non-simulated run).
+- Dashboard: DevOps in the orbit / agents / launch dialog (Release workflow), QA recordings player + gallery,
+  sandbox-failure view in the review theater, release readiness in the artifact viewer.
 
 ### Phase 7 — Auto-healing
 Sentry incident → triage (dedupe, severity) → reproduce as a failing test → fix → sandbox → draft PR → approval → deploy → verify error rate.

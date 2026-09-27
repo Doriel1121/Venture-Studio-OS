@@ -1,21 +1,19 @@
 "use client";
 
-import { ChevronDown, Rocket } from "lucide-react";
+import { ChevronDown, GitMerge, Rocket } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createVenture, launchRun } from "@/app/actions";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
-import { AGENT_META } from "@/lib/agents";
+import { AGENT_META, GRAPH_PIPELINES } from "@/lib/agents";
 import type { AgentRole, WorkflowGraph } from "@/lib/types";
 import { Dialog, Field, Input, Segmented, Select, Textarea, Toggle, useToast } from "../ui/interactive";
 import { Button, cn } from "../ui/primitives";
 import { useShell } from "./shell-context";
 
-const PIPELINES: Record<WorkflowGraph, AgentRole[]> = {
-  build: ["researcher", "cpo", "cdo", "cto", "dev"],
-  growth: ["researcher", "cmo"],
-};
+const PIPELINES: Record<WorkflowGraph, readonly AgentRole[]> = GRAPH_PIPELINES;
+const GRAPH_HINT: Record<WorkflowGraph, MessageKey> = { build: "runs:launch.workflowBuild", growth: "runs:launch.workflowGrowth", release: "runs:launch.workflowRelease" };
 
 export function LaunchDialog({ open, onClose, productId }: { open: boolean; onClose: () => void; productId?: string }) {
   const { t } = useI18n();
@@ -25,7 +23,7 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
   const [pending, start] = useTransition();
   const [venture, setVenture] = useState(productId ?? ventures[0]?.id ?? "");
   const [graph, setGraph] = useState<WorkflowGraph>("build");
-  const [stages, setStages] = useState<AgentRole[]>(PIPELINES.build);
+  const [stages, setStages] = useState<AgentRole[]>([...PIPELINES.build]);
   const [goal, setGoal] = useState("");
   const [instructions, setInstructions] = useState("");
   const [advanced, setAdvanced] = useState(false);
@@ -41,7 +39,7 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
       setError(null);
     }
   }, [open, productId, ventures]);
-  useEffect(() => setStages(PIPELINES[graph]), [graph]);
+  useEffect(() => setStages([...PIPELINES[graph]]), [graph]);
 
   const toggleStage = (r: AgentRole) => setStages((s) => (s.includes(r) ? (s.length > 1 ? s.filter((x) => x !== r) : s) : PIPELINES[graph].filter((x) => x === r || s.includes(x))));
 
@@ -103,11 +101,20 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
                 items={[
                   { value: "build", label: t("graph.build") },
                   { value: "growth", label: t("graph.growth") },
+                  { value: "release", label: t("graph.release") },
                 ]}
               />
             </Field>
           </div>
-          <p className="-mt-2 text-[12.5px] text-ink-3">{graph === "build" ? t("runs:launch.workflowBuild") : t("runs:launch.workflowGrowth")}</p>
+          <div className="-mt-2 space-y-2">
+            <p className="text-[12.5px] leading-relaxed text-ink-3">{t(GRAPH_HINT[graph])}</p>
+            {graph === "release" && (
+              <p className="flex items-start gap-2 rounded-xl border border-line bg-surface-inset/60 px-3 py-2 text-[12.5px] leading-relaxed text-ink-2">
+                <GitMerge className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: AGENT_META.devops.color }} aria-hidden />
+                {t("runs:launch.releaseNote")}
+              </p>
+            )}
+          </div>
 
           <Field label={t("runs:launch.stages")} hint={t("runs:launch.stagesHint")}>
             <div className="flex flex-wrap items-center gap-2">

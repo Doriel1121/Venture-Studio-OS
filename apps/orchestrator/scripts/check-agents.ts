@@ -14,7 +14,7 @@ import { STUDIO_OPERATING_PRINCIPLES } from "../src/agents/common.js";
 import { CONTRACTS } from "../src/agents/contracts.js";
 import { sampleContext, upstreamFrom } from "../src/agents/testing/sample-context.js";
 
-const ORDER: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "cmo"];
+const ORDER: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
 const only = process.argv.slice(2) as AgentRole[];
 
 let failures = 0;
@@ -32,7 +32,13 @@ for (const role of ORDER) {
   }
   const check = only.length === 0 || only.includes(role);
   const problems: string[] = [];
-  const ctx: AgentContext = { ...ctxBase, upstream: { ...upstream }, workItem: role === "dev" ? (workItems[0] ?? null) : null };
+  const ctx: AgentContext = {
+    ...ctxBase,
+    upstream: { ...upstream },
+    workItem: role === "dev" ? (workItems[0] ?? null) : null,
+    // DevOps verifies the change sets of this run (qa mode): feed it the Dev mock output as a run change set.
+    devChanges: role === "devops" && upstream.dev ? [upstream.dev] : [],
+  };
 
   try {
     z.toJSONSchema(agent.schema, { target: "draft-7", unrepresentable: "any" });

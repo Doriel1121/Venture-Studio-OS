@@ -38,11 +38,30 @@ export const ArchitectureContract = ref({
 });
 export type ArchitectureView = z.infer<typeof ArchitectureContract>;
 
+/** What DevOps / QA rely on from each Dev change set (one artifact per work item). */
+export const DevChangeContract = ref({
+  workItemId: z.string(),
+  files: z.array(ref({ path: z.string(), action: z.enum(["create", "modify", "delete"]) })),
+  tests: z.array(ref({ path: z.string(), type: z.string(), framework: z.string() })),
+  commands: z.array(ref({ purpose: z.string(), command: z.string(), workingDirectory: z.string() })),
+  pullRequest: ref({ branch: z.string(), baseBranch: z.string(), title: z.string() }),
+});
+export type DevChangeView = z.infer<typeof DevChangeContract>;
+
+/** Reads every Dev change set available to the agent through the contract (non-conforming ones are skipped). */
+export function readDevChanges(ctx: AgentContext): Array<DevChangeView & { artifactId: string }> {
+  return ctx.devChanges.flatMap((a) => {
+    const parsed = DevChangeContract.safeParse(a.output);
+    return parsed.success ? [{ ...(parsed.data as DevChangeView), artifactId: a.artifactId }] : [];
+  });
+}
+
 export const CONTRACTS = {
   researcher: ResearchContract,
   cpo: PrdContract,
   cdo: DesignContract,
   cto: ArchitectureContract,
+  dev: DevChangeContract,
 } as const satisfies Partial<Record<AgentRole, z.ZodType>>;
 
 type ContractRole = keyof typeof CONTRACTS;

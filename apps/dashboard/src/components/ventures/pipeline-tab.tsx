@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
-import { parseNode } from "@/lib/agents";
+import { GRAPH_PIPELINES, parseNode } from "@/lib/agents";
 import type { AgentRole, Run, RunDetail, Task } from "@/lib/types";
 import { useShell } from "../shell/shell-context";
 import { AgentAvatar, RelativeTime, StatusPill } from "../ui/domain";
@@ -14,7 +14,7 @@ import { rise } from "./shared";
 
 type StageState = "done" | "active" | "awaiting" | "failed" | "cancelled" | "pending";
 
-const DEFAULT_PIPELINE: Record<Run["graph"], AgentRole[]> = { build: ["researcher", "cpo", "cdo", "cto", "dev"], growth: ["researcher", "cmo"] };
+const DEFAULT_PIPELINE: Record<Run["graph"], readonly AgentRole[]> = GRAPH_PIPELINES;
 const ACTIVE = ["queued", "running", "paused"];
 
 export function PipelineTab({ productId, runs, details }: { productId: string; runs: Run[]; details: RunDetail[] }) {
@@ -78,7 +78,7 @@ export function PipelineTab({ productId, runs, details }: { productId: string; r
   );
 }
 
-function stageStates(run: Run, detail: RunDetail | undefined, pipeline: AgentRole[]) {
+function stageStates(run: Run, detail: RunDetail | undefined, pipeline: readonly AgentRole[]) {
   const current = parseNode(run.currentNode).role;
   const curIdx = current ? pipeline.indexOf(current) : -1;
   return pipeline.map((role, i) => {

@@ -45,6 +45,7 @@ import {
   INCIDENT_STATUSES,
   TOOL_CATEGORIES,
   TOOL_RISKS,
+  ASSET_KINDS,
   type ProductProfile,
 } from "@vsos/shared";
 
@@ -74,6 +75,7 @@ export const changeStatus = pgEnum("change_status", CHANGE_STATUSES);
 export const incidentSource = pgEnum("incident_source", INCIDENT_SOURCES);
 export const incidentSeverity = pgEnum("incident_severity", INCIDENT_SEVERITIES);
 export const incidentStatus = pgEnum("incident_status", INCIDENT_STATUSES);
+export const assetKind = pgEnum("asset_kind", ASSET_KINDS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -513,3 +515,27 @@ export const systemSettings = pgTable("system_settings", {
   value: jsonb("value").$type<Record<string, unknown>>().notNull(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Binary outputs (UI recordings, screenshots, test reports) stored on disk / object storage, not in Postgres.
+ * `storageKey` is relative to ASSETS_DIR; `sha256` lets anyone verify the file was not altered.
+ */
+export const assets = pgTable(
+  "assets",
+  {
+    id: id(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => workflowRuns.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => agentTasks.id, { onDelete: "set null" }),
+    toolInvocationId: uuid("tool_invocation_id").references(() => toolInvocations.id, { onDelete: "set null" }),
+    kind: assetKind("kind").notNull(),
+    name: text("name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assets_product_time_idx").on(t.productId, t.createdAt.desc()), index("assets_run_idx").on(t.runId)],
+);

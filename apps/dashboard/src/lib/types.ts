@@ -73,6 +73,8 @@ export interface Run {
 export interface CriticVerdict {
   attempt: number;
   round?: number;
+  /** True when this review is a failed sandbox check (QA loop), not a critic verdict. */
+  qa?: boolean;
   source: "validation" | "critic";
   weightedScore: number;
   passed: boolean;

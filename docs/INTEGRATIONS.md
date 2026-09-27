@@ -61,6 +61,11 @@ read-only request.
 
 ### Docker sandbox
 
+Two tools run here: `sandbox.run_checks` (build, lint and unit tests) and, from Phase 6, `sandbox.run_e2e` (Playwright
+browser tests that record a video of each test). E2E runs use `PLAYWRIGHT_IMAGE` (default
+`mcr.microsoft.com/playwright:v1.55.0-noble`, about 2 GB, downloaded on first use; the browser that matches your
+project's Playwright version is installed per run). Recordings are stored under `ASSETS_DIR` (default `data/assets`).
+
 - **Enables:** the Dev agent's install/build/test runs and Remotion renders, isolated from your machine.
 - **Setup:** install and start Docker Desktop, then set `SANDBOX_ENABLED=true`. Optionally set `SANDBOX_IMAGE`.
 - **Verify:** `docker info` succeeds, and a run's sandbox step shows real output instead of `simulated`.

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -16,7 +16,7 @@ interface Layout {
   nodes: Record<AgentRole, Pt>;
   avatar: number;
   critic: number;
-  labels: { build: Pt; growth: Pt; review: Pt };
+  labels: { build: Pt; growth: Pt; review: Pt; release: Pt };
   showTitles: boolean;
 }
 
@@ -28,34 +28,36 @@ const WIDE: Layout = {
   critic: 58,
   showTitles: true,
   nodes: {
-    researcher: { x: 90, y: 190 },
-    cpo: { x: 300, y: 190 },
-    cdo: { x: 505, y: 190 },
-    cto: { x: 705, y: 190 },
-    dev: { x: 905, y: 190 },
-    cmo: { x: 195, y: 318 },
-    critic: { x: 505, y: 62 },
+    researcher: { x: 75, y: 190 },
+    cpo: { x: 245, y: 190 },
+    cdo: { x: 415, y: 190 },
+    cto: { x: 585, y: 190 },
+    dev: { x: 755, y: 190 },
+    devops: { x: 925, y: 190 },
+    cmo: { x: 160, y: 318 },
+    critic: { x: 500, y: 62 },
   },
-  labels: { build: { x: 805, y: 214 }, growth: { x: 195, y: 238 }, review: { x: 590, y: 62 } },
+  labels: { build: { x: 670, y: 212 }, growth: { x: 62, y: 318 }, review: { x: 585, y: 62 }, release: { x: 925, y: 124 } },
 };
 
 /** Narrow layout: the build pipeline runs down the page; growth loop and critic sit beside it. */
 const TALL: Layout = {
   w: 360,
-  h: 640,
+  h: 690,
   avatar: 44,
   critic: 46,
   showTitles: false,
   nodes: {
     researcher: { x: 100, y: 60 },
-    cpo: { x: 100, y: 185 },
-    cdo: { x: 100, y: 310 },
-    cto: { x: 100, y: 435 },
-    dev: { x: 100, y: 560 },
+    cpo: { x: 100, y: 170 },
+    cdo: { x: 100, y: 280 },
+    cto: { x: 100, y: 390 },
+    dev: { x: 100, y: 500 },
+    devops: { x: 100, y: 610 },
     cmo: { x: 262, y: 122 },
-    critic: { x: 262, y: 395 },
+    critic: { x: 262, y: 420 },
   },
-  labels: { build: { x: 30, y: 250 }, growth: { x: 262, y: 30 }, review: { x: 262, y: 330 } },
+  labels: { build: { x: 30, y: 280 }, growth: { x: 262, y: 30 }, review: { x: 262, y: 355 }, release: { x: 215, y: 610 } },
 };
 
 const BUILD: Array<[AgentRole, AgentRole]> = [
@@ -63,8 +65,9 @@ const BUILD: Array<[AgentRole, AgentRole]> = [
   ["cpo", "cdo"],
   ["cdo", "cto"],
   ["cto", "dev"],
+  ["dev", "devops"],
 ];
-const REVIEWED: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "cmo"];
+const REVIEWED: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
 
 export function PipelineDiagram({ active }: { active: Set<AgentRole> }) {
   return (
@@ -175,6 +178,7 @@ function Diagram({ layout, active }: { layout: Layout; active: Set<AgentRole> })
         {t("agents:pipeline.build")}
       </Annotation>
       <Annotation style={pct(P(layout.labels.growth))}>{t("agents:pipeline.growth")}</Annotation>
+      <Annotation style={pct(P(layout.labels.release))}>{t("agents:pipeline.release")}</Annotation>
       {layout === WIDE ? (
         <span
           className="absolute -translate-y-1/2 whitespace-nowrap text-[11.5px] text-ink-3"

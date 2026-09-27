@@ -6,7 +6,7 @@ export type ModelSlot = AgentRole | "web_research";
 
 /**
  * Default allocation (from the product vision):
- *   Claude  → CTO, Dev (coding) and the Critic (strict evaluation); also runs live web search.
+ *   Claude  → CTO, Dev, DevOps (coding, debugging, releases) and the Critic (strict evaluation); also runs live web search.
  *   OpenAI  → CPO, CDO (product logic, PRDs, UX reasoning).
  *   xAI     → Researcher, CMO (social/trend analysis, organic copy).
  * Every slot is overridable with MODEL_<ROLE>=provider:model.
@@ -19,6 +19,7 @@ const DEFAULTS: Record<ModelSlot, ModelRef> = {
   dev: { provider: "anthropic", model: "claude-sonnet-5", effort: "xhigh", maxOutputTokens: 64_000 },
   cmo: { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 32_000 },
   critic: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 16_000 },
+  devops: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 32_000 },
   web_research: { provider: "anthropic", model: "claude-sonnet-5", effort: "medium", maxOutputTokens: 16_000 },
 };
 
@@ -30,6 +31,7 @@ const ENV_KEYS: Record<ModelSlot, keyof AppConfig> = {
   dev: "MODEL_DEV",
   cmo: "MODEL_CMO",
   critic: "MODEL_CRITIC",
+  devops: "MODEL_DEVOPS",
   web_research: "MODEL_WEB_RESEARCH",
 };
 

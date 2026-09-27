@@ -72,7 +72,7 @@ const getDeployment = defineTool({
   category: "deploy",
   risk: "read",
   maxAutonomy: "auto",
-  allowedRoles: ["dev", "cto", "critic"],
+  allowedRoles: ["dev", "cto", "critic", "devops"],
   input: getDeploymentInput,
   output: getDeploymentOutput,
   summarize: (i) => `Read deployment ${i.deploymentId}`,
@@ -116,7 +116,7 @@ const deployPreview = defineTool({
   category: "deploy",
   risk: "reversible",
   maxAutonomy: "earned_trust",
-  allowedRoles: ["dev"],
+  allowedRoles: ["dev", "devops"],
   input: deployPreviewInput,
   output: deployPreviewOutput,
   guards: (i) => {
@@ -165,8 +165,11 @@ const deployPreview = defineTool({
 const promoteInput = z.object({
   projectName,
   deploymentId,
-  /** The deployment production serves right now — recorded so rollback is one click. */
-  currentProductionDeploymentId: deploymentId,
+  /**
+   * The deployment production serves right now — recorded so rollback is one click.
+   * null = unknown to the agent (e.g. first release); the live adapter looks it up before promoting and never guesses.
+   */
+  currentProductionDeploymentId: deploymentId.nullable(),
   /** Evidence the CEO sees; the guard requires both. */
   checks: z.object({ ciPassed: z.boolean(), previewVerified: z.boolean() }),
   reason,
@@ -186,7 +189,8 @@ const promoteToProduction = defineTool({
   category: "deploy",
   risk: "irreversible",
   maxAutonomy: "earned_trust",
-  allowedRoles: [], // system-initiated only (release flow); agents cannot request it
+  // Only the DevOps agent may PROPOSE a production promotion; it is irreversible, so the CEO decides (always ask by default).
+  allowedRoles: ["devops"],
   input: promoteInput,
   output: promoteOutput,
   guards: (i) => {
@@ -206,22 +210,22 @@ const promoteToProduction = defineTool({
       `|---|---|`,
       `| Project | \`${md(i.projectName)}\` |`,
       `| New production deployment | \`${i.deploymentId}\` |`,
-      `| Currently in production | \`${i.currentProductionDeploymentId}\` (rollback target) |`,
+      `| Currently in production | ${i.currentProductionDeploymentId ? `\`${i.currentProductionDeploymentId}\` (rollback target)` : "looked up at promotion time (rollback target recorded then)"} |`,
       `| CI passed | ${i.checks.ciPassed ? "yes" : "**no**"} |`,
       `| Preview verified | ${i.checks.previewVerified ? "yes" : "**no**"} |`,
       ``,
       `Reason: ${md(i.reason)}`,
       ``,
-      `Rollback: \`vercel.rollback_deployment\` back to \`${i.currentProductionDeploymentId}\` (instant, no rebuild).`,
+      `Rollback: \`vercel.rollback_deployment\` back to the previous production deployment (instant, no rebuild).`,
     ].join("\n"),
-  mock: (i) => ({ deploymentId: i.deploymentId, productionUrl: `https://${i.projectName}.vercel.app`, previousDeploymentId: i.currentProductionDeploymentId, simulated: true }),
+  mock: (i) => ({ deploymentId: i.deploymentId, productionUrl: `https://${i.projectName}.vercel.app`, previousDeploymentId: i.currentProductionDeploymentId ?? "unknown (simulated)", simulated: true }),
   recordChange: (i, o) => ({
     kind: "deploy",
     title: `Production now serves ${i.deploymentId}`,
     summary: `Promoted ${i.deploymentId} to production on ${i.projectName} (${o.productionUrl}). Reason: ${i.reason}`,
     refs: { deploymentId: i.deploymentId, previousDeploymentId: i.currentProductionDeploymentId, projectName: i.projectName, target: "production" },
   }),
-  rollback: (i) => `Run vercel.rollback_deployment with targetDeploymentId=${i.currentProductionDeploymentId} (or Vercel dashboard → Deployments → Instant Rollback).`,
+  rollback: (i, o) => `Run vercel.rollback_deployment with targetDeploymentId=${i.currentProductionDeploymentId ?? o.previousDeploymentId} (or Vercel dashboard → Deployments → Instant Rollback).`,
   rateLimitPerHour: 3,
   timeoutMs: 5 * 60_000,
 });
@@ -245,7 +249,7 @@ const rollbackDeployment = defineTool({
   category: "deploy",
   risk: "reversible",
   maxAutonomy: "earned_trust",
-  allowedRoles: ["dev"],
+  allowedRoles: ["dev", "devops"],
   input: rollbackInput,
   output: rollbackOutput,
   guards: (i) => (i.targetDeploymentId === i.currentProductionDeploymentId ? ["Rollback target is the deployment already in production"] : []),

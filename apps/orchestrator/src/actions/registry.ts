@@ -11,7 +11,7 @@ export class ToolRegistry {
     for (const tool of tools) {
       if (tool.integration !== integration.id) throw new Error(`Tool ${tool.id} registered under the wrong integration`);
       if (this.tools.has(tool.id)) throw new Error(`Duplicate tool id ${tool.id}`);
-      if (!/^[a-z]+\.[a-z_]+$/.test(tool.id)) throw new Error(`Tool id ${tool.id} must look like "integration.verb_noun"`);
+      if (!/^[a-z]+\.[a-z0-9_]+$/.test(tool.id)) throw new Error(`Tool id ${tool.id} must look like "integration.verb_noun"`);
       this.tools.set(tool.id, tool);
     }
     return this;

@@ -5,13 +5,14 @@ import { AppError, NotFoundError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { EventBus } from "../services/events.js";
 import type { WorkflowStore } from "../services/workflow-store.js";
+import type { AssetStore } from "../services/assets.js";
 import type { ConnectionService } from "./connections.js";
 import { findSecrets, hashInput, stableJson } from "./guards.js";
 import type { KillSwitch } from "./kill-switch.js";
 import { maxRisk, minMode, type PolicyService } from "./policy.js";
 import type { ToolRegistry } from "./registry.js";
 import type { TrailService } from "./trail.js";
-import type { ActionContext, AnyToolDefinition, GatewayResult } from "./types.js";
+import type { ActionContext, AnyToolDefinition, Credentials, ExecuteContext, GatewayResult } from "./types.js";
 
 type InvocationRow = typeof toolInvocations.$inferSelect;
 
@@ -52,7 +53,22 @@ export class ActionGateway {
     private readonly events: EventBus,
     private readonly log: Logger,
     private readonly options: { mode: "mock" | "live" },
+    private readonly assets?: AssetStore,
   ) {}
+
+  /** Everything a tool may use at execution/preflight time. Credentials stay inside the orchestrator. */
+  private executeContext(ctx: ActionContext, conn: { creds: Credentials; settings: Record<string, unknown> }, invocationId: string | null): ExecuteContext {
+    return {
+      ...ctx,
+      creds: conn.creds,
+      settings: conn.settings,
+      credentialsFor: async (id) => (await this.connections.resolve(this.registry.integration(id), ctx.productId)).creds,
+      storeAsset: async (file) => {
+        if (!this.assets) throw new Error("No asset store configured");
+        return this.assets.saveFile({ ...file, productId: ctx.productId, runId: ctx.runId, taskId: ctx.taskId, toolInvocationId: invocationId });
+      },
+    };
+  }
 
   async request(req: ActionRequest, ctx: ActionContext): Promise<GatewayResult> {
     const tool = this.registry.tool(req.toolId);
@@ -103,12 +119,7 @@ export class ActionGateway {
     if (tool.preflight) {
       const conn = await this.connections.resolve(this.registry.integration(tool.integration), ctx.productId);
       if (conn.source !== null) {
-        const pre = await tool.preflight(input, {
-          ...ctx,
-          creds: conn.creds,
-          settings: conn.settings,
-          credentialsFor: async (id) => (await this.connections.resolve(this.registry.integration(id), ctx.productId)).creds,
-        });
+        const pre = await tool.preflight(input, this.executeContext(ctx, conn, null));
         if (pre.length) return this.deny(base, "denied_guard", `Blocked by ${pre.length} preflight check(s)`, pre);
       }
     }
@@ -239,12 +250,7 @@ export class ActionGateway {
     try {
       const raw = live
         ? await withTimeout(
-            tool.execute!(row.input, {
-              ...ctx,
-              creds: conn.creds,
-              settings: conn.settings,
-              credentialsFor: async (id) => (await this.connections.resolve(this.registry.integration(id), row.productId)).creds,
-            }),
+            tool.execute!(row.input, this.executeContext({ ...ctx, productId: row.productId, runId: row.runId, taskId: row.taskId }, conn, row.id)),
             tool.timeoutMs ?? DEFAULT_TIMEOUT_MS,
             tool.id,
           )

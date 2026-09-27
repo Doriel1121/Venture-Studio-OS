@@ -1,6 +1,6 @@
 # Venture Studio OS: handoff and status
 
-**Last updated:** 2026-09-27 · **Status:** Phases 1–5 complete. Agents run in mock mode (no LLM keys yet); real-world actions default to `ACTIONS_MODE=mock`. GitHub + Docker sandbox are live-capable; other integrations are mock-backed until their phase.
+**Last updated:** 2026-09-27 · **Status:** Phases 1–6 complete. Agents: 7 + critic (DevOps added). Real-world actions default to `ACTIONS_MODE=mock`; GitHub + Docker sandbox (checks and Playwright E2E) are live-capable; other integrations are mock-backed until their phase. **The owner's `.env` uses `LLM_MODE=live` — launching missions costs money.**
 
 This file is for any AI coding assistant or developer picking the project up. Read it first, then
 [`PLAN.md`](PLAN.md) (architecture decisions) and [`AGENTS.md`](AGENTS.md) (how the agent system works).
@@ -137,6 +137,7 @@ Last verified state: all green (build, 24/24 tests, 6/6 agent checks, dashboard 
 | 2 Database | ✅ | 10 tables, pgvector HNSW, unified `memories` table (scopes `studio` / `product`), seed |
 | 3 Orchestration | ✅ | 6 production agents + critic, LangGraph workflow, approvals, memory learning loop, budgets, queue, API, tests |
 | 4 Dashboard | ✅ | "Observatory" design, en/he/es with RTL, all pages, live updates, command palette |
+| 6 DevOps + QA | ✅ | DevOps & QA agent, Playwright E2E in the sandbox with recorded videos (assets), QA feedback loop (failing checks → Dev fix → CEO re-approval), release workflow, recordings in the dashboard |
 | 5 Action layer | ✅ | ActionGateway (10 guardrail checks), configurable autonomy with earned trust, kill switch, encrypted credential vault, audit trail / change log / incidents, GitHub draft PRs (live), Docker sandbox (live), mock-backed catalog for 7 future integrations, HMAC webhooks, Guardrails / Integrations / Audit trail pages. **Read [GUARDRAILS.md](GUARDRAILS.md) before touching anything under `actions/` or `integrations/`.** |
 
 ### What works (verified)
@@ -181,7 +182,7 @@ Committed on the owner's GitHub account; commit Phase 5 work before starting Pha
 - Generate `VAULT_KEY` (`pnpm --filter @vsos/orchestrator vault:keygen`) so credentials can be stored per venture.
 - Optional: configure the GitHub webhook (`GITHUB_WEBHOOK_SECRET`) so merged PRs count toward earned trust.
 
-### Next phases (see PLAN.md): 6 DevOps + QA → 7 Auto-healing → 8 Business agents (CFO, CLO, PostHog) → 9 Media + retention.
+### Next phases (see PLAN.md): 7 Auto-healing → 8 Business agents (CFO, CLO, PostHog) → 9 Media + retention.
 Every new integration: implement `execute` on its catalog tools (`apps/orchestrator/src/integrations/catalog/*`),
 keep guards/preflight/assessRisk strict, add a fake-HTTP integration test like `test/integration/actions.test.ts`.
 

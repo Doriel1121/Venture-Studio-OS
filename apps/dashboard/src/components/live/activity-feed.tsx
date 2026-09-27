@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, CheckCircle2, CircleDollarSign, Hand, OctagonX, Rocket, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { Activity, CheckCircle2, CircleDollarSign, FlaskConical, GitPullRequest, Hand, OctagonX, Rocket, ShieldAlert, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/i18n/client";
@@ -26,6 +26,12 @@ const ICONS: Record<string, typeof Activity> = {
   "approval.rejected": OctagonX,
   "budget.exceeded": CircleDollarSign,
   "llm.call": CircleDollarSign,
+  "qa.failed": FlaskConical,
+  "actions.completed": Zap,
+  "action.succeeded": Zap,
+  "action.failed": OctagonX,
+  "action.denied": ShieldAlert,
+  "change.recorded": GitPullRequest,
 };
 
 /**
@@ -83,7 +89,7 @@ function EventIcon({ event }: { event: AgentEvent }) {
   const Icon = ICONS[event.type] ?? Activity;
   const color = event.agentRole ? AGENT_META[event.agentRole].color : "var(--accent)";
   const tone =
-    event.type.endsWith("failed") || event.type === "approval.rejected" || event.type === "budget.exceeded"
+    event.type.endsWith("failed") || event.type === "action.denied" || event.type === "approval.rejected" || event.type === "budget.exceeded"
       ? "var(--critical-ink)"
       : event.type === "approval.requested"
         ? "var(--warning)"

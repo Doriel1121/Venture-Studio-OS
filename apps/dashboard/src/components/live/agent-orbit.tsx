@@ -13,7 +13,7 @@ import { useLive } from "./live-provider";
 
 type OrbitState = "working" | "reviewing" | "awaiting" | "idle";
 
-const OUTER: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "cmo"];
+const OUTER: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
 const SIZE = 560;
 const C = SIZE / 2;
 const R_OUTER = 212;
@@ -22,9 +22,13 @@ const R_INNER = 104;
 /** Position on a circle; angle 0 = top, clockwise. */
 const polar = (r: number, deg: number) => {
   const a = ((deg - 90) * Math.PI) / 180;
-  return { x: C + r * Math.cos(a), y: C + r * Math.sin(a) };
+  // Rounded so server- and client-side trig (different engines) serialize identically — no hydration mismatch.
+  return { x: Math.round((C + r * Math.cos(a)) * 100) / 100, y: Math.round((C + r * Math.sin(a)) * 100) / 100 };
 };
-const ANGLES: Record<AgentRole, number> = { researcher: -60, cpo: 0, cdo: 60, cto: 120, dev: 180, cmo: 240, critic: 150 };
+/** Seven producers evenly spaced on the outer ring (build flows clockwise from the researcher, the CMO closes the loop);
+ *  the critic sits on the inner ring between Dev and DevOps, where most reviews land. */
+const STEP = 360 / 7;
+const ANGLES = Object.fromEntries([...OUTER.map((r, i) => [r, (i - 1) * STEP] as const), ["critic", 180] as const]) as Record<AgentRole, number>;
 
 function arc(from: number, to: number, r: number) {
   const a = polar(r, from);
@@ -56,7 +60,7 @@ export function AgentOrbit({ working, activeMissions }: { working: Overview["wor
 
   const stateLabel: Record<OrbitState, MessageKey> = { working: "command:orbit.working", reviewing: "command:orbit.reviewing", awaiting: "command:orbit.awaiting", idle: "command:orbit.idle" };
   const anyActive = Object.values(states).some((s) => s === "working");
-  const pipeline: Array<[AgentRole, AgentRole]> = [["researcher", "cpo"], ["cpo", "cdo"], ["cdo", "cto"], ["cto", "dev"]];
+  const pipeline: Array<[AgentRole, AgentRole]> = [["researcher", "cpo"], ["cpo", "cdo"], ["cdo", "cto"], ["cto", "dev"], ["dev", "devops"]];
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[560px]" dir="ltr">
@@ -123,8 +127,8 @@ export function AgentOrbit({ working, activeMissions }: { working: Overview["wor
       {[...OUTER, "critic" as const].map((role) => {
         const p = polar(role === "critic" ? R_INNER : R_OUTER, ANGLES[role]);
         const st = states[role];
-        const left = (p.x / SIZE) * 100;
-        const top = (p.y / SIZE) * 100;
+        const left = Math.round((p.x / SIZE) * 10000) / 100;
+        const top = Math.round((p.y / SIZE) * 10000) / 100;
         const below = top > 50;
         return (
           <Link

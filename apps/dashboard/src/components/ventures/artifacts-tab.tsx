@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, FileStack, History, Workflow } from "lucide-react";
+import { ArrowUpRight, Clapperboard, FileStack, History, Workflow } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -8,11 +8,13 @@ import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import { AGENT_META } from "@/lib/agents";
 import type { ArtifactMeta, ArtifactType } from "@/lib/types";
+import { RecordingGallery } from "../media/recording-player";
+import type { Asset } from "../media/types";
 import { AgentAvatar, RelativeTime, ScoreRing } from "../ui/domain";
 import { EmptyState } from "../ui/primitives";
 import { ARTIFACT_ORDER, ARTIFACT_ROLE, rise } from "./shared";
 
-export function ArtifactsTab({ artifacts }: { artifacts: ArtifactMeta[] }) {
+export function ArtifactsTab({ artifacts, recordings }: { artifacts: ArtifactMeta[]; recordings: Asset[] | null }) {
   const { t } = useI18n();
   const groups = useMemo(() => {
     const by = new Map<ArtifactType, ArtifactMeta[]>();
@@ -21,8 +23,27 @@ export function ArtifactsTab({ artifacts }: { artifacts: ArtifactMeta[] }) {
     return ARTIFACT_ORDER.filter((ty) => by.has(ty)).map((ty) => ({ type: ty, items: by.get(ty)! }));
   }, [artifacts]);
 
+  const recordingsSection = (
+    <motion.section {...rise(groups.length)} id="recordings">
+      <header className="mb-3 flex items-center gap-3">
+        <span className="grid h-7 w-7 place-items-center rounded-full border border-line-strong bg-surface-2 text-ink-2">
+          <Clapperboard className="h-3.5 w-3.5" aria-hidden />
+        </span>
+        <h3 className="font-display text-[15px] font-medium text-ink-1">{t("runs:rec.title")}</h3>
+        <span className="h-px flex-1 bg-line" aria-hidden />
+      </header>
+      <p className="mb-4 max-w-[70ch] text-[12.5px] leading-relaxed text-ink-3">{t("runs:rec.subtitle")}</p>
+      <RecordingGallery assets={recordings} gridClassName="sm:grid-cols-2 2xl:grid-cols-3" showMission />
+    </motion.section>
+  );
+
   if (artifacts.length === 0) {
-    return <EmptyState className="py-16" icon={<FileStack className="h-5 w-5" />} title={t("ventures:artifacts.empty")} hint={t("ventures:artifacts.emptyHint")} />;
+    return (
+      <div className="space-y-8">
+        <EmptyState className="py-16" icon={<FileStack className="h-5 w-5" />} title={t("ventures:artifacts.empty")} hint={t("ventures:artifacts.emptyHint")} />
+        {recordingsSection}
+      </div>
+    );
   }
 
   return (
@@ -62,6 +83,7 @@ export function ArtifactsTab({ artifacts }: { artifacts: ArtifactMeta[] }) {
           </motion.section>
         );
       })}
+      {recordingsSection}
     </div>
   );
 }

@@ -44,6 +44,9 @@ export const WorkflowState = Annotation.Root({
   recalledMemoryIds: last<string[]>(() => []),
   /** A real-world action of the current stage waiting for the CEO (see perform_actions). */
   actionApprovalId: last<string | null>(() => null),
+  /** QA loop: how many times sandbox failures sent this stage back for a fix, and whether one is pending now. */
+  qaRound: last<number>(() => 0),
+  qaRework: last<boolean>(() => false),
 
   // Dev loop over the CTO's work items
   devQueue: last<DevWorkItem[]>(() => []),

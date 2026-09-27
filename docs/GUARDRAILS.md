@@ -116,6 +116,24 @@ Agent-written code is built and tested only inside throwaway containers, never o
   metacharacters and no publishing, network or git-config commands
 - the repository is cloned on the host, and the token is stripped from the clone before any container sees it
 
+## QA loop and end-to-end tests (Phase 6)
+
+- **Broken code is never proposed as if it worked.** When the Dev agent's change set really fails its checks in the
+  sandbox (not a simulation, and not "Docker unavailable"), the exact failure output goes back to the Dev agent as a
+  review, and the stage is redone. It is capped at 2 rounds. The fixed change set must pass the critic and be
+  **approved by the CEO again**, because the approval key includes the QA round, so an old approval can never cover
+  new code. After 2 rounds the PR is still only a draft, with the failures shown in its description.
+- **Playwright E2E runs in the same sandbox.** The app is started by Playwright inside the container, and the tests
+  run with the **network off**:
+  - the app URL must be localhost
+  - test files must live under `e2e/` or `tests/`
+  - start and install commands pass the allow-list
+- **Every test is recorded.** Videos are stored as assets with a SHA-256 checksum, shown in the dashboard as "verified".
+- **Production promotion is irreversible** and always goes to the CEO. It is proposed only when the release plan is
+  not "no-go" and names a preview deployment that exists in the change log. Its guard refuses it unless E2E passed on
+  a real (non-simulated) run. The release plan's go/no-go criteria may be marked met or unmet only when they cite
+  evidence that exists; otherwise they stay "not yet evidenced".
+
 ## Webhooks and incidents
 
 - Webhooks are **disabled until their secret is set**. Every request must carry a valid HMAC signature

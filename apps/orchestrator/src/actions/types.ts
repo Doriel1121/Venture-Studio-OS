@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { AgentRole, AutonomyMode, ChangeKind, IntegrationId, ToolCategory, ToolRisk } from "@vsos/shared";
+import type { AgentRole, AssetKind, AutonomyMode, ChangeKind, IntegrationId, ToolCategory, ToolRisk } from "@vsos/shared";
 
 /**
  * The action layer's contract.
@@ -53,6 +53,8 @@ export interface ExecuteContext extends ActionContext {
   settings: Record<string, unknown>;
   /** Credentials of another integration (e.g. the sandbox cloning with the GitHub token). Empty when not connected. */
   credentialsFor: (integration: IntegrationId) => Promise<Credentials>;
+  /** Persists a produced file (e.g. a UI recording) as an asset linked to this action. */
+  storeAsset: (file: { filePath: string; kind: AssetKind; name: string; metadata?: Record<string, unknown> }) => Promise<{ assetId: string; sha256: string; sizeBytes: number }>;
   signal?: AbortSignal;
 }
 

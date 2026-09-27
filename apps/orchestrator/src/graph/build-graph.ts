@@ -34,6 +34,9 @@ export interface GraphDeps {
   githubToken?: (productId: string) => Promise<string | undefined>;
 }
 
+/** Sandbox failures send a change set back at most this many times before it is proposed anyway (as a draft, failures visible). */
+const MAX_QA_ROUNDS = 2;
+
 export const NODES = {
   prepare: "prepare",
   act: "act",
@@ -101,6 +104,17 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       previousAttempt: revising && task.output && s.verdict ? { output: task.output, verdict: s.verdict } : null,
       research: (task.input.research as AgentContext["research"]) ?? null,
       codebase,
+      ...(await releaseContext(s, def)),
+    };
+  }
+
+  /** DevOps/QA context: every Dev change set of the run and the PRs/previews already created. */
+  async function releaseContext(s: WorkflowStateType, def: AnyAgentDefinition): Promise<Pick<AgentContext, "devChanges" | "runChanges">> {
+    if (!def.dependsOn.includes("dev")) return { devChanges: [], runChanges: [] };
+    const [changeSets, changes] = await Promise.all([store.runArtifactsOfType(s.productId, s.runId, "code_change"), store.runChanges(s.runId, s.productId)]);
+    return {
+      devChanges: changeSets.rows.map((a) => ({ artifactId: a.id, role: "dev" as const, type: a.type, title: a.title, version: a.version, origin: changeSets.fromRun ? ("run" as const) : ("product" as const), output: a.data })),
+      runChanges: changes.map((c) => ({ kind: c.kind, title: c.title, status: c.status, refs: c.refs, simulated: c.status === "proposed" })),
     };
   }
 
@@ -138,7 +152,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         message: `${def.title} started${workItem ? ` work item ${workItem.id}` : ""}`,
       });
     }
-    return { taskId: task.id, attempt: 0, round: 0, verdict: null, decision: null, approvalId: null, recalledMemoryIds: [], actionApprovalId: null };
+    return { taskId: task.id, attempt: 0, round: 0, verdict: null, decision: null, approvalId: null, recalledMemoryIds: [], actionApprovalId: null, qaRound: 0, qaRework: false };
   }
 
   async function act(s: WorkflowStateType): Promise<WorkflowUpdate> {
@@ -212,7 +226,8 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     const escalation = !verdict.passed;
     const summary = def.summarize(task.output);
     const approval = await store.createApproval({
-      dedupeKey: `${task.id}:r${s.round}:a${s.attempt}`,
+      // The QA round is part of the key: a fixed change set must be approved again, never inherit the old approval.
+      dedupeKey: `${task.id}:q${s.qaRound}:r${s.round}:a${s.attempt}`,
       productId: s.productId,
       runId: s.runId,
       taskId: task.id,
@@ -284,6 +299,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       title: workItem ? `${def.title} · ${workItem.id}` : `${def.title} · ${product.name}`,
       content: def.render(output),
       data: output,
+      revisionKey: String(s.qaRound),
       metadata: {
         summaryTitle: summary.title,
         summary: summary.summary,
@@ -372,7 +388,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
    */
   async function performActions(s: WorkflowStateType): Promise<WorkflowUpdate> {
     const { role, def } = stage(s);
-    if (!def.actions || !deps.actions || !s.taskId) return { actionApprovalId: null };
+    if (!def.actions || !deps.actions || !s.taskId) return { actionApprovalId: null, qaRework: false };
     await store.assertRunActive(s.runId, `${role}:perform_actions`);
     const task = await store.getTask(s.taskId);
     if (!task.output) return { actionApprovalId: null };
@@ -383,7 +399,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     for (const [i, p] of proposals.entries()) {
       const input = p.enrich ? p.enrich(p.input, done) : p.input;
       const result = await deps.actions.request(
-        { toolId: p.toolId, input, rationale: p.rationale, preApprovedByApprovalId: p.preApprovedByApprovalId ?? null, idempotencyKey: `${s.runId}:${task.id}:${i}:${p.toolId}` },
+        { toolId: p.toolId, input, rationale: p.rationale, preApprovedByApprovalId: p.preApprovedByApprovalId ?? null, idempotencyKey: `${s.runId}:${task.id}:q${s.qaRound}:${i}:${p.toolId}` },
         { productId: s.productId, runId: s.runId, taskId: task.id, agentRole: role, product: { id: ctx.product.id, name: ctx.product.name, repoUrl: ctx.product.repoUrl } },
       );
       if (result.state === "awaiting_approval") {
@@ -391,7 +407,34 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         return { actionApprovalId: result.approvalId };
       }
       done.push({ toolId: p.toolId, status: result.state === "executed" ? result.status : "denied", output: result.state === "executed" ? result.output : null });
-      if (result.state === "denied" && /^CEO rejected/.test(result.reason)) {
+
+      // QA loop: real (not simulated) failing sandbox checks send the change set back to its author with the
+      // exact failures, instead of proposing broken code. The fixed version is reviewed and approved again.
+      const out = result.state === "executed" ? (result.output as { passed?: boolean; simulated?: boolean; results?: Array<{ command: string; exitCode: number; outputTail: string }>; install?: { exitCode: number; outputTail: string } | null } | null) : null;
+      if (p.toolId === "sandbox.run_checks" && result.state === "executed" && result.status === "succeeded" && out && out.passed === false && !out.simulated && s.qaRound < MAX_QA_ROUNDS) {
+        const failing = [
+          ...(out.install && out.install.exitCode !== 0 ? [{ command: "install", exitCode: out.install.exitCode, outputTail: out.install.outputTail }] : []),
+          ...(out.results ?? []).filter((r) => r.exitCode !== 0),
+        ];
+        const issues = failing.map((f) => `\`${f.command}\` exited with ${f.exitCode}:\n${f.outputTail.slice(-1_500)}`);
+        const verdict: CriticVerdict = {
+          attempt: s.attempt,
+          source: "validation",
+          validationIssues: issues,
+          weightedScore: 0,
+          passed: false,
+          criteria: [],
+          blockingIssues: issues,
+          requiredChanges: failing.map((f) => `Make \`${f.command}\` pass in a clean sandbox (it exited with ${f.exitCode}).`),
+          strengths: [],
+          lessonsForAgent: [],
+          summary: `Sandbox checks failed (${failing.length} command(s)); the change set was sent back for a fix (QA round ${s.qaRound + 1}/${MAX_QA_ROUNDS}).`,
+        };
+        await store.appendReview(task.id, { ...verdict, round: s.round, qa: true });
+        await store.updateTask(task.id, { status: "running", completedAt: null });
+        await events.emit({ productId: s.productId, runId: s.runId, taskId: task.id, agentRole: role, type: "qa.failed", message: verdict.summary, data: { failing: failing.map((f) => f.command) } });
+        return { actionApprovalId: null, verdict, attempt: 0, decision: null, qaRound: s.qaRound + 1, qaRework: true };
+      }      if (result.state === "denied" && /^CEO rejected/.test(result.reason)) {
         // The CEO's reason for declining an action is binding guidance: remember it for this venture.
         const note = result.reason.replace(/^CEO rejected:?\s*/, "");
         if (note) {
@@ -412,7 +455,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         data: { actions: done.map((d) => ({ toolId: d.toolId, status: d.status })) },
       });
     }
-    return { actionApprovalId: null };
+    return { actionApprovalId: null, qaRework: false };
   }
 
   function awaitAction(s: WorkflowStateType): WorkflowUpdate {
@@ -461,7 +504,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     .addEdge(NODES.requestApproval, NODES.awaitApproval)
     .addConditionalEdges(NODES.awaitApproval, (s) => (s.decision?.status === "approved" ? NODES.learn : NODES.act), [NODES.learn, NODES.act])
     .addEdge(NODES.learn, NODES.performActions)
-    .addConditionalEdges(NODES.performActions, (s) => (s.actionApprovalId ? NODES.awaitAction : NODES.advance), [NODES.awaitAction, NODES.advance])
+    .addConditionalEdges(NODES.performActions, (s) => (s.actionApprovalId ? NODES.awaitAction : s.qaRework ? NODES.act : NODES.advance), [NODES.awaitAction, NODES.act, NODES.advance])
     .addEdge(NODES.awaitAction, NODES.performActions)
     .addConditionalEdges(NODES.advance, (s) => (s.stageIndex < s.pipeline.length ? NODES.prepare : NODES.finalize), [NODES.prepare, NODES.finalize])
     .addEdge(NODES.finalize, END)

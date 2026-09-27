@@ -68,6 +68,10 @@ export interface AgentContext {
   research: WebResearchResult | null;
   /** Live read of the product repository. Set for CTO and Dev when repoUrl is a GitHub repo. */
   codebase: CodebaseSnapshot | null;
+  /** Every Dev change set of this run (one per work item), else the venture's latest ones. Read via readDevChanges(). */
+  devChanges: UpstreamArtifact[];
+  /** Real-world changes already made for this run (draft PRs, previews…) from the change log. */
+  runChanges: Array<{ kind: string; title: string; status: string; refs: Record<string, unknown>; simulated: boolean }>;
 }
 
 export interface Criterion {

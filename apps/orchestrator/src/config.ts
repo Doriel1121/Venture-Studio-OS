@@ -37,6 +37,7 @@ const EnvSchema = z.object({
   MODEL_DEV: z.string().optional(),
   MODEL_CMO: z.string().optional(),
   MODEL_CRITIC: z.string().optional(),
+  MODEL_DEVOPS: z.string().optional(),
   MODEL_WEB_RESEARCH: z.string().optional(),
   EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   /** JSON map overriding/adding prices: {"openai:gpt-5":{"inputPerMTok":1.25,"outputPerMTok":10}} */
@@ -60,6 +61,10 @@ const EnvSchema = z.object({
   /** Docker sandbox for running agent code. */
   SANDBOX_ENABLED: bool.default(true),
   SANDBOX_IMAGE: z.string().default("node:22-bookworm-slim"),
+  /** Image with browser system dependencies for Playwright E2E runs (the matching browser is installed per run). */
+  PLAYWRIGHT_IMAGE: z.string().default("mcr.microsoft.com/playwright:v1.55.0-noble"),
+  /** Where binary assets (UI recordings, screenshots, reports) are stored. Relative paths resolve from the repo root. */
+  ASSETS_DIR: z.string().default("data/assets"),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

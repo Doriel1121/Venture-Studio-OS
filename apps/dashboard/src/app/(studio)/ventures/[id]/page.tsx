@@ -1,5 +1,6 @@
 import { ServerCrash } from "lucide-react";
 import { notFound } from "next/navigation";
+import { listAssets } from "@/components/media/assets-server";
 import { ControlCenter } from "@/components/ventures/control-center";
 import { isTab } from "@/components/ventures/tabs";
 import { EmptyState } from "@/components/ui/primitives";
@@ -23,13 +24,14 @@ export default async function VenturePage({ params, searchParams }: { params: Pr
     return <EmptyState className="mt-20" icon={<ServerCrash className="h-5 w-5" />} title={t("state.orchestratorDown")} hint={t("state.orchestratorDownHint")} />;
   }
 
-  const [metrics, spend, usage, runs, approvals, memories] = await Promise.all([
+  const [metrics, spend, usage, runs, approvals, memories, recordings] = await Promise.all([
     safe(api.productMetrics(id)),
     safe(api.productSpend(id, 30)),
     safe(api.productUsage(id)),
     safe(api.runs({ productId: id, limit: 50 })),
     safe(api.approvals({ productId: id, status: "pending" })),
     safe(api.memories({ productId: id, scope: "product", limit: 200 })),
+    listAssets({ productId: id, kind: "video", limit: 60 }),
   ]);
 
   // Per-run detail (spend + task states) for the pipeline tracks; the most recent missions only.
@@ -48,6 +50,7 @@ export default async function VenturePage({ params, searchParams }: { params: Pr
       runDetails={runDetails}
       approvals={approvals ?? []}
       memories={memories ?? []}
+      recordings={recordings}
       initialTab={initialTab}
     />
   );
