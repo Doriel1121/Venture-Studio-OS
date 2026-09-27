@@ -147,3 +147,4 @@ export type AssetKind = (typeof ASSET_KINDS)[number];
 export const EMBEDDING_DIMENSIONS = 1536;
 
 export * from "./product-profile.js";
+export * from "./blueprint.js";

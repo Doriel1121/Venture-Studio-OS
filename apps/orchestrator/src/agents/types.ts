@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { AgentRole, ApprovalType, ArtifactType, MemoryKind, ProductProfile, ProductStatus } from "@vsos/shared";
+import type { AgentRole, ApprovalType, ArtifactType, MemoryKind, ProductBlueprint, ProductProfile, ProductStatus } from "@vsos/shared";
 import type { RecalledMemory } from "../memory/memory-service.js";
 import type { WebResearchResult } from "../llm/types.js";
 import type { CodebaseSnapshot } from "../repo/github-snapshot.js";
@@ -17,6 +17,8 @@ export interface ProductSnapshot {
   status: ProductStatus;
   repoUrl: string | null;
   profile: ProductProfile;
+  /** Sealed blueprint on the product, when the CEO approved one. */
+  blueprint: ProductBlueprint | null;
   latestMetrics: {
     capturedAt: string;
     mrrUsd: number;
@@ -55,6 +57,11 @@ export interface RunOptions {
 
 export interface AgentContext {
   product: ProductSnapshot;
+  /**
+   * Blueprint pinned on the LangGraph root state for this run.
+   * Falls back to the product row when a checkpoint predates the field.
+   */
+  blueprint: ProductBlueprint | null;
   run: { id: string; goal: string; options: RunOptions };
   upstream: Partial<Record<AgentRole, UpstreamArtifact>>;
   /** Only set for the Dev agent: the work item it must implement now. */

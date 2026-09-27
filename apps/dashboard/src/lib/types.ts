@@ -5,6 +5,7 @@ import type {
   ArtifactType,
   MemoryKind,
   MemoryScope,
+  ProductBlueprint,
   ProductProfile,
   ProductStatus,
   RunStatus,
@@ -12,7 +13,7 @@ import type {
   WorkflowGraph,
 } from "@vsos/shared";
 
-export type { AgentRole, ApprovalStatus, ApprovalType, ArtifactType, MemoryKind, MemoryScope, ProductProfile, ProductStatus, RunStatus, TaskStatus, WorkflowGraph };
+export type { AgentRole, ApprovalStatus, ApprovalType, ArtifactType, MemoryKind, MemoryScope, ProductBlueprint, ProductProfile, ProductStatus, RunStatus, TaskStatus, WorkflowGraph };
 
 /** DTOs returned by the orchestrator API (dates arrive as ISO strings). */
 
@@ -166,6 +167,7 @@ export interface ProductDetail {
   status: ProductStatus;
   repoUrl: string | null;
   profile: ProductProfile;
+  blueprint: ProductBlueprint | null;
   latestMetrics: MetricsSnapshot | null;
   previousMetrics: MetricsSnapshot | null;
   budget: BudgetStatus;

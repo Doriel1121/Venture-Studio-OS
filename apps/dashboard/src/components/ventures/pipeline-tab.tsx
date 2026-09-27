@@ -6,27 +6,54 @@ import Link from "next/link";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import { GRAPH_PIPELINES, parseNode } from "@/lib/agents";
-import type { AgentRole, Run, RunDetail, Task } from "@/lib/types";
+import type { AgentEvent, AgentRole, ProductBlueprint, Run, RunDetail, Task } from "@/lib/types";
+import type { Asset } from "../media/types";
+import { useLive } from "../live/live-provider";
 import { useShell } from "../shell/shell-context";
 import { AgentAvatar, RelativeTime, StatusPill } from "../ui/domain";
 import { Button, EmptyState, cn } from "../ui/primitives";
+import { ApprovedBlueprint } from "../intake/blueprint-card";
 import { rise } from "./shared";
+import { SwarmGallery } from "./swarm-gallery";
 
 type StageState = "done" | "active" | "awaiting" | "failed" | "cancelled" | "pending";
 
 const DEFAULT_PIPELINE: Record<Run["graph"], readonly AgentRole[]> = GRAPH_PIPELINES;
 const ACTIVE = ["queued", "running", "paused"];
 
-export function PipelineTab({ productId, runs, details }: { productId: string; runs: Run[]; details: RunDetail[] }) {
+function liveRoleFor(events: AgentEvent[], runId: string): AgentRole | null {
+  for (const event of events) {
+    if (event.runId !== runId || !event.agentRole) continue;
+    if (event.type === "agent.acting" || event.type === "stage.started" || event.type === "llm.call") return event.agentRole;
+  }
+  return null;
+}
+
+export function PipelineTab({
+  productId,
+  runs,
+  details,
+  recordings = null,
+  blueprint = null,
+}: {
+  productId: string;
+  runs: Run[];
+  details: RunDetail[];
+  recordings?: Asset[] | null;
+  blueprint?: ProductBlueprint | null;
+}) {
   const { t } = useI18n();
   const { openLaunch } = useShell();
+  const { events, state: liveState } = useLive();
   const byId = new Map(details.map((d) => [d.id, d]));
   const inFlight = runs.filter((r) => ACTIVE.includes(r.status));
   const history = runs.filter((r) => !ACTIVE.includes(r.status));
 
   if (runs.length === 0) {
     return (
-      <EmptyState
+      <div className="space-y-6">
+        {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
+        <EmptyState
         className="py-16"
         icon={<Workflow className="h-5 w-5" />}
         title={t("ventures:pipeline.empty")}
@@ -38,11 +65,13 @@ export function PipelineTab({ productId, runs, details }: { productId: string; r
           </Button>
         }
       />
+      </div>
     );
   }
 
   return (
     <div className="space-y-8">
+      {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-ink-3">{t("ventures:pipeline.summary", { active: inFlight.length, total: runs.length })}</p>
         <Button variant="secondary" size="sm" onClick={() => openLaunch(productId)}>
@@ -56,7 +85,7 @@ export function PipelineTab({ productId, runs, details }: { productId: string; r
           <div className="space-y-4">
             {inFlight.map((r, i) => (
               <motion.div key={r.id} {...rise(i)}>
-                <MissionCard run={r} detail={byId.get(r.id)} />
+                <MissionCard run={r} detail={byId.get(r.id)} liveRole={liveRoleFor(events, r.id)} live={liveState === "open"} recordings={recordings} />
               </motion.div>
             ))}
           </div>
@@ -68,7 +97,7 @@ export function PipelineTab({ productId, runs, details }: { productId: string; r
           <div className="space-y-4">
             {history.map((r, i) => (
               <motion.div key={r.id} {...rise(i + inFlight.length)}>
-                <MissionCard run={r} detail={byId.get(r.id)} />
+                <MissionCard run={r} detail={byId.get(r.id)} liveRole={null} live={false} recordings={recordings} />
               </motion.div>
             ))}
           </div>
@@ -103,7 +132,19 @@ function stageStates(run: Run, detail: RunDetail | undefined, pipeline: readonly
   });
 }
 
-function MissionCard({ run, detail }: { run: Run; detail: RunDetail | undefined }) {
+function MissionCard({
+  run,
+  detail,
+  liveRole,
+  live,
+  recordings,
+}: {
+  run: Run;
+  detail: RunDetail | undefined;
+  liveRole: AgentRole | null;
+  live: boolean;
+  recordings: Asset[] | null;
+}) {
   const { t, f } = useI18n();
   const pipeline = run.input?.pipeline?.length ? run.input.pipeline : DEFAULT_PIPELINE[run.graph];
   const stages = stageStates(run, detail, pipeline);
@@ -123,8 +164,11 @@ function MissionCard({ run, detail }: { run: Run; detail: RunDetail | undefined 
             {run.goal}
           </Link>
           {current && run.status !== "completed" && (
-            <p className="mt-1.5 text-[12.5px] text-ink-3">
-              {t(`ventures:pipeline.at.${current.state}` as MessageKey, { agent: t(`agent.${current.role}` as MessageKey) })}
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
+              {live && liveRole && current.state === "active" && <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] text-accent">{t("ventures:pipeline.liveNow")}</span>}
+              {current.state === "active"
+                ? t("ventures:pipeline.handoff", { agent: t(`agent.${(liveRole && run.status === "running" ? liveRole : current.role)}` as MessageKey) })
+                : t(`ventures:pipeline.at.${current.state}` as MessageKey, { agent: t(`agent.${current.role}` as MessageKey) })}
             </p>
           )}
         </div>
@@ -155,8 +199,8 @@ function MissionCard({ run, detail }: { run: Run; detail: RunDetail | undefined 
                   aria-hidden
                 />
               )}
-              <span className={cn("relative", (s.state === "pending" || s.state === "cancelled") && "opacity-35 grayscale")}>
-                <AgentAvatar role={s.role} size={36} active={s.state === "active" && run.status === "running"} />
+              <span className={cn("relative rounded-full", (s.state === "pending" || s.state === "cancelled") && liveRole !== s.role && "opacity-35 grayscale", liveRole === s.role && run.status === "running" && "ring-2 ring-accent ring-offset-2 ring-offset-surface-1")}>
+                <AgentAvatar role={s.role} size={36} active={(s.state === "active" || liveRole === s.role) && run.status === "running"} />
                 <StageBadge state={s.state} />
               </span>
               <span className={cn("mt-2 max-w-full truncate text-[12px] font-medium", s.state === "pending" ? "text-ink-4" : "text-ink-1")}>{t(`agent.${s.role}` as MessageKey)}</span>
@@ -178,6 +222,7 @@ function MissionCard({ run, detail }: { run: Run; detail: RunDetail | undefined 
           </p>
         )}
       </div>
+      <SwarmGallery artifacts={detail?.artifacts ?? []} recordings={(recordings ?? []).filter((asset) => asset.runId === run.id)} />
     </article>
   );
 }

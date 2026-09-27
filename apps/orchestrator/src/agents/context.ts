@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { EMPTY_PRODUCT_PROFILE, ProductProfileSchema, type AgentRole } from "@vsos/shared";
+import { EMPTY_PRODUCT_PROFILE, ProductBlueprintSchema, ProductProfileSchema, type AgentRole } from "@vsos/shared";
 import { productMetrics, products, type Database } from "@vsos/db";
 import { NotFoundError } from "../errors.js";
 import type { BudgetService } from "../services/budget.js";
@@ -34,6 +34,7 @@ export async function loadProductSnapshot(db: Database, budget: BudgetService, p
 
   // Tolerate partially filled profiles: fill gaps with empty defaults instead of failing the run.
   const profile = ProductProfileSchema.safeParse({ ...EMPTY_PRODUCT_PROFILE, ...product.profile });
+  const blueprint = ProductBlueprintSchema.safeParse(product.blueprint);
   return {
     id: product.id,
     slug: product.slug,
@@ -43,6 +44,7 @@ export async function loadProductSnapshot(db: Database, budget: BudgetService, p
     status: product.status,
     repoUrl: product.repoUrl,
     profile: profile.success ? profile.data : EMPTY_PRODUCT_PROFILE,
+    blueprint: blueprint.success ? blueprint.data : null,
     latestMetrics: toSnapshot(metrics[0]),
     previousMetrics: toSnapshot(metrics[1]),
     budget: await budget.status(productId),
@@ -86,6 +88,19 @@ export function renderContext(def: AnyAgentDefinition, ctx: AgentContext): strin
   const add = (tag: string, body: string) => sections.push(`<${tag}>\n${body}\n</${tag}>`);
 
   add("run", json({ goal: ctx.run.goal, ceoInstructions: ctx.run.options.instructions }));
+  if (ctx.blueprint) {
+    add(
+      "blueprint",
+      `ABSOLUTE CONSTRAINTS. The CEO approved this Product Blueprint. Every field is immutable for this run.
+Do not widen, replace, or contradict Core Problem, Solution, Target Audience, Business Model, or Technical Constraints.
+Do not invent a new problem, audience, commercial model, or technical scope.
+If research, metrics, or upstream work conflicts with a field, follow the blueprint and record the conflict.
+Technical constraints are hard limits: meet them or stricter, never looser.
+The critic must treat scope that escapes this blueprint as a blocking failure.
+
+${json(ctx.blueprint)}`,
+    );
+  }
   add(
     "product",
     json({ id: p.id, name: p.name, slug: p.slug, tagline: p.tagline, description: p.description, status: p.status, repoUrl: p.repoUrl, profile: p.profile }),

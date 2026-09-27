@@ -18,7 +18,7 @@ export interface CallAttribution {
   runId: string | null;
   taskId: string | null;
   agentRole: AgentRole | null;
-  purpose: "agent" | "critic" | "research" | "distill" | "embed";
+  purpose: "agent" | "critic" | "research" | "distill" | "embed" | "intake";
 }
 
 export interface TokenUsage {

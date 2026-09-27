@@ -60,6 +60,37 @@ export async function retryRun(id: string) {
   return wrap(() => orchestrator<{ ok: true }>(`/runs/${id}/retry`, { method: "POST", json: {} }));
 }
 
+export interface IntakeMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface IntakeTurn {
+  reply: string;
+  blueprint: {
+    coreProblem: string | null;
+    solution: string | null;
+    targetAudience: string | null;
+    businessModel: string | null;
+    technicalConstraints: string | null;
+  };
+  missing: Array<keyof IntakeTurn["blueprint"]>;
+  complete: boolean;
+}
+
+export async function intakeTurn(input: { messages: IntakeMessage[]; blueprint: IntakeTurn["blueprint"] }) {
+  return wrap(() => orchestrator<IntakeTurn>("/intake/turn", { method: "POST", json: input }));
+}
+
+export async function approveBlueprint(input: {
+  name: string;
+  monthlyBudgetUsd: number;
+  blueprint: IntakeTurn["blueprint"];
+  graph?: "build" | "growth";
+}) {
+  return wrap(() => orchestrator<{ productId: string; runId: string }>("/intake/approve", { method: "POST", json: input }));
+}
+
 export async function createVenture(input: { slug: string; name: string; tagline?: string | null; description?: string | null; monthlyBudgetUsd?: number; repoUrl?: string | null }) {
   return wrap(() => orchestrator<{ id: string }>("/products", { method: "POST", json: input }));
 }

@@ -1,3 +1,4 @@
+import { blueprintTaskLine } from "../blueprint.js";
 import type { AgentDefinition, InsightCandidate } from "../types.js";
 import { mockResearch } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -85,7 +86,10 @@ export const agent: AgentDefinition<ResearchOutput> = {
         `(2) real user complaints and pain points about these tools on Reddit (${communities || "relevant subreddits"}), Hacker News, X and G2/Capterra reviews — e.g. ${p.personas.flatMap((x) => x.painPoints).slice(0, 4).join("; ")}; ` +
         `(3) market size signals and analyst estimates for the category in ${markets || "target markets"}; ` +
         `(4) trends relevant to: ${p.differentiators.join("; ")}. Run goal: ${ctx.run.goal}.` +
-        (ctx.run.options.instructions ? ` CEO instructions: ${ctx.run.options.instructions}` : ""),
+        (ctx.run.options.instructions ? ` CEO instructions: ${ctx.run.options.instructions}` : "") +
+        (ctx.blueprint
+          ? ` Stay strictly inside the approved blueprint. Problem: ${ctx.blueprint.coreProblem} Solution: ${ctx.blueprint.solution} Audience: ${ctx.blueprint.targetAudience} Model: ${ctx.blueprint.businessModel} Constraints: ${ctx.blueprint.technicalConstraints}.`
+          : ""),
       focus:
         "Prefer primary, recent (last 24 months) sources: vendor pricing pages, user reviews and community threads with verbatim quotes. " +
         "Capture exact figures (prices, market sizes, counts) with their source. Distinguish user complaints from vendor marketing.",
@@ -109,6 +113,7 @@ export const agent: AgentDefinition<ResearchOutput> = {
         : null,
       ctx.previousAttempt ? "Revise <previous_attempt>: fix every reviewer issue while keeping ids and content that were already good." : null,
       ctx.ceoFeedback.length ? "Address every point in <ceo_feedback> explicitly." : null,
+      blueprintTaskLine("researcher", ctx.blueprint),
     ];
     return lines.filter(Boolean).join("\n");
   },

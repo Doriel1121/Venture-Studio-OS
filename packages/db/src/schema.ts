@@ -46,6 +46,7 @@ import {
   TOOL_CATEGORIES,
   TOOL_RISKS,
   ASSET_KINDS,
+  type ProductBlueprint,
   type ProductProfile,
 } from "@vsos/shared";
 
@@ -99,6 +100,11 @@ export const products = pgTable("products", {
   repoUrl: text("repo_url"),
   /** Structured product knowledge (vision, personas, pricing, brand, tech, GTM…) fed to every agent. */
   profile: jsonb("profile").$type<Partial<ProductProfile>>().notNull().default({}),
+  /**
+   * CEO-approved Product Blueprint. Written once at intake approval and never patched.
+   * Null for ventures registered before conversational intake.
+   */
+  blueprint: jsonb("blueprint").$type<ProductBlueprint | null>(),
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

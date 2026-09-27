@@ -1,5 +1,5 @@
 import { Annotation } from "@langchain/langgraph";
-import type { AgentRole } from "@vsos/shared";
+import type { AgentRole, ProductBlueprint } from "@vsos/shared";
 import type { DevWorkItem } from "../agents/common.js";
 import type { CriticVerdict } from "../agents/critic.js";
 import type { RunOptions } from "../agents/types.js";
@@ -28,6 +28,8 @@ export const WorkflowState = Annotation.Root({
   runId: last<string>(() => ""),
   productId: last<string>(() => ""),
   goal: last<string>(() => ""),
+  /** CEO-approved Product Blueprint, pinned when the run starts. Null for ventures without one. */
+  blueprint: last<ProductBlueprint | null>(() => null),
   options: last<RunOptions>(() => ({ requireApprovals: true, maxAttemptsPerStage: 3, maxDevWorkItems: 3, instructions: null })),
   pipeline: last<AgentRole[]>(() => []),
   stageIndex: last<number>(() => 0),

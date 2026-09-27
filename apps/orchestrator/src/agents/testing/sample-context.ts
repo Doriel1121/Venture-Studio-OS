@@ -14,6 +14,7 @@ export function sampleContext(overrides: Partial<AgentContext> = {}): AgentConte
       status: "building",
       repoUrl: null,
       profile: OPTIFLOW_PROFILE,
+      blueprint: null,
       latestMetrics: {
         capturedAt: "2026-09-01T00:00:00.000Z",
         mrrUsd: 0,
@@ -39,6 +40,7 @@ export function sampleContext(overrides: Partial<AgentContext> = {}): AgentConte
       goal: "Validate the market and define, design and architect the OptiFlow AI MVP",
       options: { requireApprovals: true, maxAttemptsPerStage: 3, maxDevWorkItems: 3, instructions: null },
     },
+    blueprint: null,
     upstream: {},
     workItem: null,
     memories: [],

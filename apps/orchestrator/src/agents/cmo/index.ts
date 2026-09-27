@@ -1,3 +1,4 @@
+import { blueprintTaskLine } from "../blueprint.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { CampaignSchema, type Campaign } from "./schema.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -41,6 +42,7 @@ function taskBrief(ctx: AgentContext): string {
     "- The calendar covers every week of the horizon and lists every content item in its publish week.",
     ctx.ceoFeedback.length ? "- Address every point in <ceo_feedback>." : null,
     ctx.previousAttempt ? "- Revise <previous_attempt>: fix every issue the reviewer raised, keep what worked, keep stable ids." : null,
+    blueprintTaskLine("cmo", ctx.blueprint),
   ];
   return lines.filter((l): l is string => l !== null).join("\n");
 }

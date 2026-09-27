@@ -3,6 +3,7 @@
 import { ArrowUpRight, CircleDollarSign, Hand, LayoutGrid, LineChart, Plus, Rocket, Rows3, Sparkles, TrendingUp } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n/client";
 import type { MetricsSnapshot, ProductSummary } from "@/lib/types";
@@ -10,7 +11,7 @@ import { Sparkline } from "../charts/charts";
 import { useShell } from "../shell/shell-context";
 import { RelativeTime, SectionTitle } from "../ui/domain";
 import { Segmented, Select } from "../ui/interactive";
-import { Button, EmptyState, Meter, cn } from "../ui/primitives";
+import { Button, ButtonLink, EmptyState, Meter, cn } from "../ui/primitives";
 import { LifecycleLadder, LIFECYCLE, Monogram, VentureStatus, rise } from "./shared";
 
 export type PortfolioVenture = ProductSummary & { history: MetricsSnapshot[]; lastActivityAt: string | null };
@@ -21,6 +22,7 @@ const VIEW_KEY = "vsos.ventures.view";
 
 export function Portfolio({ ventures }: { ventures: PortfolioVenture[] }) {
   const { t, f } = useI18n();
+  const router = useRouter();
   const { openNewVenture } = useShell();
   const [view, setView] = useState<View>("cards");
   const [sort, setSort] = useState<Sort>("activity");
@@ -73,10 +75,15 @@ export function Portfolio({ ventures }: { ventures: PortfolioVenture[] }) {
           }
           subtitle={t("ventures:portfolio.subtitle", { count: ventures.length })}
           action={
-            <Button variant="primary" size="lg" onClick={openNewVenture}>
-              <Plus className="h-4 w-4" />
-              {t("action.newVenture")}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <ButtonLink href="/intake" variant="primary" size="lg">
+                <Plus className="h-4 w-4" />
+                {t("nav.intake")}
+              </ButtonLink>
+              <Button variant="ghost" size="lg" onClick={openNewVenture}>
+                {t("ventures:portfolio.quickRegister")}
+              </Button>
+            </div>
           }
         />
       </motion.div>
@@ -131,10 +138,10 @@ export function Portfolio({ ventures }: { ventures: PortfolioVenture[] }) {
           title={t("ventures:portfolio.empty")}
           hint={t("ventures:portfolio.emptyHint")}
           action={
-            <Button variant="primary" size="sm" onClick={openNewVenture}>
+            <ButtonLink href="/intake" variant="primary" size="sm">
               <Plus className="h-4 w-4" />
-              {t("action.newVenture")}
-            </Button>
+              {t("nav.intake")}
+            </ButtonLink>
           }
         />
       ) : view === "cards" ? (
@@ -146,7 +153,7 @@ export function Portfolio({ ventures }: { ventures: PortfolioVenture[] }) {
           ))}
           <motion.button
             {...rise(sorted.length + 4)}
-            onClick={openNewVenture}
+            onClick={() => router.push("/intake")}
             className="group flex min-h-56 flex-col items-center justify-center gap-3 rounded-[var(--radius-panel)] border border-dashed border-line-strong p-6 text-center transition-colors hover:border-accent-line hover:bg-accent-soft"
           >
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface-2 text-ink-3 transition-colors group-hover:text-accent">

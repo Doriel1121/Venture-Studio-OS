@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { AGENT_ROLES, WORKFLOW_GRAPHS } from "@vsos/shared";
+import { AGENT_ROLES, ProductBlueprintSchema, WORKFLOW_GRAPHS } from "@vsos/shared";
 import { approvals, products, workflowRuns, type Database } from "@vsos/db";
 import { resolvePipeline } from "../agents/registry.js";
 import { AppError, ConflictError, NotFoundError } from "../errors.js";
@@ -42,8 +42,9 @@ export class RunService {
 
   async create(productId: string, raw: CreateRunInput) {
     const input = CreateRunSchema.parse(raw);
-    const [product] = await this.db.select({ id: products.id, name: products.name }).from(products).where(eq(products.id, productId));
+    const [product] = await this.db.select({ id: products.id, name: products.name, blueprint: products.blueprint }).from(products).where(eq(products.id, productId));
     if (!product) throw new NotFoundError("Product", productId);
+    const sealed = ProductBlueprintSchema.safeParse(product.blueprint);
     const pipeline = (() => {
       try {
         return resolvePipeline(input.graph, input.stages);
@@ -60,6 +61,7 @@ export class RunService {
         instructions: input.instructions,
       },
       costLimitUsd: input.costLimitUsd,
+      blueprint: sealed.success ? sealed.data : null,
     };
     const id = crypto.randomUUID();
     const [run] = await this.db

@@ -96,6 +96,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     }
     return {
       product,
+      blueprint: s.blueprint ?? product.blueprint,
       run: { id: s.runId, goal: s.goal, options: s.options },
       upstream,
       workItem,

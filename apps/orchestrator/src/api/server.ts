@@ -21,6 +21,7 @@ import { AppError, NotFoundError } from "../errors.js";
 import { monthStart } from "../services/budget.js";
 import { EventHub } from "./event-hub.js";
 import { registerInsightRoutes } from "./insights.js";
+import { registerIntakeRoutes } from "./intake.js";
 import { registerActionRoutes } from "./actions-api.js";
 import { registerWebhooks } from "./webhooks.js";
 
@@ -137,6 +138,7 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   );
 
   registerInsightRoutes(app, c);
+  registerIntakeRoutes(app, c);
   registerActionRoutes(app, c);
   await registerWebhooks(app, c);
 

@@ -61,7 +61,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         keywords: `${v.slug} ${v.name}`,
       })),
       { id: "launch", group: t("palette:groupActions"), label: t("action.newRun"), icon: <Rocket />, run: () => (onClose(), openLaunch()), keywords: "run start mission build growth" },
-      { id: "new-venture", group: t("palette:groupActions"), label: t("action.newVenture"), icon: <Plus />, run: () => (onClose(), openNewVenture()), keywords: "create product" },
+      { id: "intake", group: t("palette:groupActions"), label: t("nav.intake"), icon: <Plus />, run: go("/intake"), keywords: "blueprint intake wizard new venture product" },
+      { id: "new-venture", group: t("palette:groupActions"), label: t("ventures:portfolio.quickRegister"), icon: <Plus />, run: () => (onClose(), openNewVenture()), keywords: "create product register existing" },
       ...LOCALES.filter((l) => l !== locale).map((l) => ({
         id: `lang-${l}`,
         group: t("palette:groupPreferences"),

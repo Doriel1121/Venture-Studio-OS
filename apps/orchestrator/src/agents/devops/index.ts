@@ -1,3 +1,4 @@
+import { blueprintTaskLine } from "../blueprint.js";
 import { readUpstream } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { devopsActions } from "./actions.js";
@@ -115,6 +116,8 @@ function taskBrief(ctx: AgentContext): string {
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
   if (ctx.ceoFeedback.length) lines.push("The CEO rejected a previous release plan: address every point in <ceo_feedback>.");
   if (ctx.previousAttempt) lines.push("Revise <previous_attempt>: fix every reviewer issue, keep ids stable.");
+  const blueprint = blueprintTaskLine("devops", ctx.blueprint);
+  if (blueprint) lines.push(blueprint);
   return lines.join("\n");
 }
 

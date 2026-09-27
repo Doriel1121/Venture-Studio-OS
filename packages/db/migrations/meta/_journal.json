@@ -29,6 +29,13 @@
       "when": 1790495532205,
       "tag": "0003_devops_qa",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790550000000,
+      "tag": "0004_product_blueprint",
+      "breakpoints": true
     }
   ]
 }
