@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, Brain, FlaskConical, Home, Inbox, LogOut, Menu, Plus, Rocket, Rows3, Search, Settings, X } from "lucide-react";
+import { Bot, Brain, FlaskConical, Home, Inbox, LogOut, Menu, Plug, Plus, Rocket, Rows3, ScrollText, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -34,7 +34,15 @@ const NAV: Array<{ section: MessageKey; items: Array<{ href: string; label: Mess
       { href: "/memory", label: "nav.memory", icon: Brain },
     ],
   },
-  { section: "nav.section.system", items: [{ href: "/settings", label: "nav.settings", icon: Settings }] },
+  {
+    section: "nav.section.system",
+    items: [
+      { href: "/governance", label: "nav.governance", icon: ShieldCheck },
+      { href: "/trail", label: "nav.trail", icon: ScrollText },
+      { href: "/integrations", label: "nav.integrations", icon: Plug },
+      { href: "/settings", label: "nav.settings", icon: Settings },
+    ],
+  },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));

@@ -15,6 +15,13 @@
       "when": 1790324662948,
       "tag": "0001_artifacts_data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790458248858,
+      "tag": "0002_action_layer",
+      "breakpoints": true
     }
   ]
 }

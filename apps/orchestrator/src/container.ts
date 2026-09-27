@@ -23,12 +23,24 @@ import { BudgetService } from "./services/budget.js";
 import { EventBus } from "./services/events.js";
 import { RunService } from "./services/run-service.js";
 import { WorkflowStore } from "./services/workflow-store.js";
+import { ConnectionService } from "./actions/connections.js";
+import { ActionGateway } from "./actions/gateway.js";
+import { KillSwitch } from "./actions/kill-switch.js";
+import { PolicyService } from "./actions/policy.js";
+import type { ToolRegistry } from "./actions/registry.js";
+import { TrailService } from "./actions/trail.js";
+import { Vault } from "./actions/vault.js";
+import { buildToolRegistry } from "./integrations/index.js";
 
 export interface ContainerOverrides {
   log?: Logger;
   queue?: "bull" | "inline";
   checkpointer?: BaseCheckpointSaver;
   embedder?: Embedder;
+  /** Tests inject a registry with fake HTTP. */
+  tools?: ToolRegistry;
+  actionsMode?: "mock" | "live";
+  fetchImpl?: typeof fetch;
 }
 
 export type Container = Awaited<ReturnType<typeof createContainer>>;
@@ -69,7 +81,17 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     checkpointer = saver;
   }
 
-  const graph = buildWorkflowGraph({ db, store, executor, memory, budget, events, log }, checkpointer);
+  // Action layer: every real-world effect goes through the gateway (guards, policy, approvals, audit trail).
+  const vault = new Vault(config.VAULT_KEY);
+  const connections = new ConnectionService(db, vault);
+  const policies = new PolicyService(db);
+  const killSwitch = new KillSwitch(db);
+  const trail = new TrailService(db, events);
+  const tools = overrides.tools ?? buildToolRegistry(config, overrides.fetchImpl);
+  const actions = new ActionGateway(db, tools, policies, connections, killSwitch, trail, store, events, log, { mode: overrides.actionsMode ?? config.ACTIONS_MODE });
+
+  const githubToken = async (productId: string) => (await connections.resolve(tools.integration("github"), productId)).creds.token;
+  const graph = buildWorkflowGraph({ db, store, executor, memory, budget, events, log, actions, fetchImpl: overrides.fetchImpl, githubToken }, checkpointer);
   const engine = new WorkflowEngine(graph, store, events, pool, log);
 
   let queue: WorkflowQueue;
@@ -80,7 +102,7 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
   } else {
     queue = new BullWorkflowQueue(config.REDIS_URL);
   }
-  const runs = new RunService(db, queue, budget, events);
+  const runs = new RunService(db, queue, budget, events, actions);
 
   return {
     config,
@@ -101,6 +123,13 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     engine,
     queue,
     runs,
+    vault,
+    connections,
+    policies,
+    killSwitch,
+    trail,
+    tools,
+    actions,
     async close() {
       await queue.close();
       await Promise.allSettled([redis.quit(), pool.end()]);

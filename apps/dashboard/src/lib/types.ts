@@ -127,6 +127,8 @@ export interface Approval {
     reason?: string;
     workItem?: { id: string; title: string } | null;
     review?: { weightedScore: number; passed: boolean; summary: string; blockingIssues: string[]; requiredChanges: string[]; strengths: string[] };
+    /** Present on `type === "action"`: the real-world action awaiting the CEO. */
+    action?: { invocationId: string; toolId: string; integration: string; risk: string; riskFactors: string[]; policyReason: string; executionMode: "mock" | "live" };
   };
 }
 

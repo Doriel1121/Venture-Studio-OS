@@ -48,6 +48,18 @@ const EnvSchema = z.object({
 
   /** Hard cap for a single run, independent of the product's monthly budget. */
   RUN_COST_LIMIT_USD: z.coerce.number().positive().default(25),
+
+  // ─── Action layer (real-world effects) ─────────────────────────────────────
+  /** `mock` (default): every action is simulated and labelled. `live`: connected integrations really execute. */
+  ACTIONS_MODE: z.enum(["mock", "live"]).default("mock"),
+  /** 32 bytes, base64. Encrypts integration credentials at rest. Generate: pnpm --filter @vsos/orchestrator vault:keygen */
+  VAULT_KEY: z.string().optional(),
+  /** Secrets that verify inbound webhooks (requests without a valid signature are rejected). */
+  GITHUB_WEBHOOK_SECRET: z.string().min(16).optional(),
+  SENTRY_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Docker sandbox for running agent code. */
+  SANDBOX_ENABLED: bool.default(true),
+  SANDBOX_IMAGE: z.string().default("node:22-bookworm-slim"),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

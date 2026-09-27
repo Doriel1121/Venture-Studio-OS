@@ -42,6 +42,8 @@ export const WorkflowState = Annotation.Root({
   approvalId: last<string | null>(() => null),
   decision: last<Decision | null>(() => null),
   recalledMemoryIds: last<string[]>(() => []),
+  /** A real-world action of the current stage waiting for the CEO (see perform_actions). */
+  actionApprovalId: last<string | null>(() => null),
 
   // Dev loop over the CTO's work items
   devQueue: last<DevWorkItem[]>(() => []),

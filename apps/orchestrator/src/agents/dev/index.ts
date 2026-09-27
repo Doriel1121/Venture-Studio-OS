@@ -1,5 +1,6 @@
 import { readUpstream } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
+import { devActions } from "./actions.js";
 import { devMock } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderDev } from "./render.js";
@@ -199,4 +200,5 @@ export const agent: AgentDefinition<DevOutput> = {
   render: renderDev,
   insights,
   mock: devMock,
+  actions: devActions,
 };

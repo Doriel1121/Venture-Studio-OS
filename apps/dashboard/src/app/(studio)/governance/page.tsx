@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { ServerCrash } from "lucide-react";
+import { GovernanceView } from "@/components/governance/governance-view";
+import type { AutonomyResponse } from "@/components/governance/types";
+import { EmptyState } from "@/components/ui/primitives";
+import { getI18n } from "@/i18n/server";
+import { api, orchestrator, safe } from "@/lib/api";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t("nav.governance") };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function GovernancePage({ searchParams }: { searchParams: Promise<{ venture?: string }> }) {
+  const { t } = await getI18n();
+  const sp = await searchParams;
+  const productId = sp.venture && UUID.test(sp.venture) ? sp.venture : null;
+
+  const [data, products] = await Promise.all([
+    safe(orchestrator<AutonomyResponse>(`/autonomy${productId ? `?productId=${productId}` : ""}`)),
+    safe(api.products()),
+  ]);
+  if (!data) {
+    return <EmptyState className="mt-20" icon={<ServerCrash className="h-5 w-5" />} title={t("state.orchestratorDown")} hint={t("state.orchestratorDownHint")} />;
+  }
+
+  return <GovernanceView data={data} productId={productId} ventures={(products ?? []).map((p) => ({ id: p.id, name: p.name }))} />;
+}

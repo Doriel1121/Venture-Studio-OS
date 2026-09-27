@@ -1,6 +1,6 @@
 # Venture Studio OS: handoff and status
 
-**Last updated:** 2026-09-25 · **Status:** Phases 1–4 complete, running in mock (offline) mode. Nothing has run against live LLMs yet.
+**Last updated:** 2026-09-27 · **Status:** Phases 1–5 complete. Agents run in mock mode (no LLM keys yet); real-world actions default to `ACTIONS_MODE=mock`. GitHub + Docker sandbox are live-capable; other integrations are mock-backed until their phase.
 
 This file is for any AI coding assistant or developer picking the project up. Read it first, then
 [`PLAN.md`](PLAN.md) (architecture decisions) and [`AGENTS.md`](AGENTS.md) (how the agent system works).
@@ -73,6 +73,8 @@ apps/orchestrator/src
     context.ts           product snapshot, upstream artifacts, prompt rendering (fixed XML-ish sections)
     registry.ts          AGENTS map + PIPELINES (build, growth)
   llm/                   gateway (budget guard, zod validation + self-repair, usage/cost recording), providers, pricing, model-registry, embeddings
+  actions/               ActionGateway (guardrails), policy (autonomy + earned trust), vault, connections, kill switch, trail
+  integrations/          github.ts (live), sandbox.ts (Docker, live), catalog/* (Vercel, Stripe, Sentry, PostHog, Resend, Figma, Remotion; mock until their phase)
   memory/memory-service.ts  recall (outcome-weighted), remember (near-duplicate merge), reinforce, backfill
   services/              budget (ledger), events (Postgres + Redis), run-service (create/cancel/retry/decide), workflow-store (idempotent writes)
   queue/queue.ts         BullMQ queue/worker, transient-error retry, InlineWorkflowQueue for tests
@@ -135,6 +137,7 @@ Last verified state: all green (build, 24/24 tests, 6/6 agent checks, dashboard 
 | 2 Database | ✅ | 10 tables, pgvector HNSW, unified `memories` table (scopes `studio` / `product`), seed |
 | 3 Orchestration | ✅ | 6 production agents + critic, LangGraph workflow, approvals, memory learning loop, budgets, queue, API, tests |
 | 4 Dashboard | ✅ | "Observatory" design, en/he/es with RTL, all pages, live updates, command palette |
+| 5 Action layer | ✅ | ActionGateway (10 guardrail checks), configurable autonomy with earned trust, kill switch, encrypted credential vault, audit trail / change log / incidents, GitHub draft PRs (live), Docker sandbox (live), mock-backed catalog for 7 future integrations, HMAC webhooks, Guardrails / Integrations / Audit trail pages. **Read [GUARDRAILS.md](GUARDRAILS.md) before touching anything under `actions/` or `integrations/`.** |
 
 ### What works (verified)
 - **Full build run in mock mode, over HTTP with the real BullMQ worker and Postgres checkpointer:**
@@ -166,11 +169,21 @@ The dev DB contains test missions, decisions and memories created during QA. Two
 `docker compose down -v && pnpm infra:up && pnpm db:migrate && pnpm db:seed`.
 
 ### Git
-The repo was `git init`-ed but **nothing has been committed yet**. Commit before large changes.
+Committed on the owner's GitHub account; commit Phase 5 work before starting Phase 6.
 
 ---
 
 ## 5. What needs to be done next (prioritized)
+
+### Phase 5 follow-ups (small)
+- Put a GitHub token in `.env` (`GITHUB_TOKEN`) or on the Integrations page, click **Test connection**, then run one
+  build mission with `ACTIONS_MODE=mock` and review the simulated PR in the Audit trail before switching to `live`.
+- Generate `VAULT_KEY` (`pnpm --filter @vsos/orchestrator vault:keygen`) so credentials can be stored per venture.
+- Optional: configure the GitHub webhook (`GITHUB_WEBHOOK_SECRET`) so merged PRs count toward earned trust.
+
+### Next phases (see PLAN.md): 6 DevOps + QA → 7 Auto-healing → 8 Business agents (CFO, CLO, PostHog) → 9 Media + retention.
+Every new integration: implement `execute` on its catalog tools (`apps/orchestrator/src/integrations/catalog/*`),
+keep guards/preflight/assessRisk strict, add a fake-HTTP integration test like `test/integration/actions.test.ts`.
 
 ### P0: before real use
 1. **Live-provider smoke test, one call per agent.**
@@ -284,3 +297,8 @@ The repo was `git init`-ed but **nothing has been committed yet**. Commit before
 `GET /runs` · `GET /runs/:id` · `POST /runs/:id/cancel` · `POST /runs/:id/retry` ·
 `GET /approvals` · `GET /approvals/:id` · `POST /approvals/:id/decision` (body: `decision`, `note?`, `amountUsd?`) ·
 `GET /artifacts` · `GET /artifacts/:id` · `GET|POST /memories` · `GET /events` · `GET /events/stream` (SSE)
+
+Phase 5 (governance): `GET /integrations` · `PUT|DELETE /integrations/:id/connection` · `POST /integrations/:id/test` ·
+`GET /autonomy` · `PUT /autonomy/policies` · `DELETE /autonomy/policies/:id` · `GET|POST /kill-switch` ·
+`GET /actions` · `GET /actions/:id` · `POST /actions/:id/outcome` · `GET /changes` · `GET|POST /incidents` · `PATCH /incidents/:id` ·
+`POST /webhooks/github` · `POST /webhooks/sentry/:productId` (HMAC-signed; bypass the API key)

@@ -13,6 +13,7 @@ import {
   real,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   vector,
@@ -32,6 +33,18 @@ import {
   RUN_STATUSES,
   TASK_STATUSES,
   WORKFLOW_GRAPHS,
+  ACTION_DECISIONS,
+  ACTION_OUTCOMES,
+  ACTION_STATUSES,
+  AUTONOMY_MODES,
+  CHANGE_KINDS,
+  CHANGE_STATUSES,
+  CONNECTION_STATUSES,
+  INCIDENT_SEVERITIES,
+  INCIDENT_SOURCES,
+  INCIDENT_STATUSES,
+  TOOL_CATEGORIES,
+  TOOL_RISKS,
   type ProductProfile,
 } from "@vsos/shared";
 
@@ -49,6 +62,18 @@ export const artifactType = pgEnum("artifact_type", ARTIFACT_TYPES);
 export const ledgerEntryType = pgEnum("ledger_entry_type", LEDGER_ENTRY_TYPES);
 export const budgetCategory = pgEnum("budget_category", BUDGET_CATEGORIES);
 export const workflowGraph = pgEnum("workflow_graph", WORKFLOW_GRAPHS);
+export const toolRisk = pgEnum("tool_risk", TOOL_RISKS);
+export const toolCategory = pgEnum("tool_category", TOOL_CATEGORIES);
+export const autonomyMode = pgEnum("autonomy_mode", AUTONOMY_MODES);
+export const actionStatus = pgEnum("action_status", ACTION_STATUSES);
+export const actionDecision = pgEnum("action_decision", ACTION_DECISIONS);
+export const actionOutcome = pgEnum("action_outcome", ACTION_OUTCOMES);
+export const connectionStatus = pgEnum("connection_status", CONNECTION_STATUSES);
+export const changeKind = pgEnum("change_kind", CHANGE_KINDS);
+export const changeStatus = pgEnum("change_status", CHANGE_STATUSES);
+export const incidentSource = pgEnum("incident_source", INCIDENT_SOURCES);
+export const incidentSeverity = pgEnum("incident_severity", INCIDENT_SEVERITIES);
+export const incidentStatus = pgEnum("incident_status", INCIDENT_STATUSES);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -315,3 +340,176 @@ export const budgetLedger = pgTable(
   },
   (t) => [index("budget_ledger_product_time_idx").on(t.productId, t.occurredAt)],
 );
+
+// ─── Action layer: integrations, guarded tools, autonomy, audit trails ──────
+
+/**
+ * Credentials for an integration, per product (or studio-wide when productId is null).
+ * Secrets are AES-256-GCM encrypted with VAULT_KEY and never returned by the API; `hints` keeps masked
+ * previews ("ghp_…a1b2") so the CEO can tell which credential is stored.
+ */
+export const integrationConnections = pgTable(
+  "integration_connections",
+  {
+    id: id(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    integration: text("integration").notNull(),
+    status: connectionStatus("status").notNull().default("disconnected"),
+    credentialsEnc: text("credentials_enc"),
+    hints: jsonb("hints").$type<Record<string, string>>().notNull().default({}),
+    /** Non-secret settings, e.g. { "mode": "test" } for Stripe or { "defaultBranch": "main" }. */
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("integration_connections_scope_uq").on(t.integration, t.productId).nullsNotDistinct()],
+);
+
+/**
+ * Configurable autonomy. Scope is '*' | 'category:<category>' | 'risk:<risk>' | 'tool:<toolId>'; the most
+ * specific matching row wins, product rows beat studio rows (productId null). Hard floors in code always apply:
+ * forbidden tools never run, and a policy can never grant more autonomy than the tool itself allows.
+ */
+export const autonomyPolicies = pgTable(
+  "autonomy_policies",
+  {
+    id: id(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    mode: autonomyMode("mode").notNull(),
+    /** earned_trust: consecutive successful, approved executions required before running automatically. */
+    trustThreshold: integer("trust_threshold").notNull().default(5),
+    /** Cap on automatic executions per 24h for this scope; beyond it the CEO is asked again. */
+    maxAutoPerDay: integer("max_auto_per_day").notNull().default(10),
+    /** After a failure or a "bad" outcome, no automatic execution for this many hours. */
+    cooldownHours: integer("cooldown_hours").notNull().default(24),
+    /** Every N automatic executions, ask the CEO once more (periodic human re-verification). */
+    reconfirmEvery: integer("reconfirm_every").notNull().default(20),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("autonomy_policies_scope_uq").on(t.productId, t.scope).nullsNotDistinct()],
+);
+
+/** Append-only audit trail of every real-world action an agent proposed — allowed, blocked or executed. */
+export const toolInvocations = pgTable(
+  "tool_invocations",
+  {
+    id: id(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => workflowRuns.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => agentTasks.id, { onDelete: "set null" }),
+    agentRole: agentRole("agent_role"),
+    toolId: text("tool_id").notNull(),
+    integration: text("integration").notNull(),
+    risk: toolRisk("risk").notNull(),
+    /** Risk after dynamic assessment of this specific input (e.g. a PR touching auth code is escalated). */
+    effectiveRisk: toolRisk("effective_risk").notNull(),
+    riskFactors: jsonb("risk_factors").$type<string[]>().notNull().default([]),
+    category: toolCategory("category").notNull(),
+    status: actionStatus("status").notNull().default("proposed"),
+    decision: actionDecision("decision"),
+    decisionReason: text("decision_reason"),
+    /** Deterministic key (run/task/tool/index or input hash): the same action is never executed twice. */
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    /** Input with secrets redacted. */
+    input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+    inputHash: text("input_hash").notNull(),
+    /** Human-readable preview shown to the CEO before approval (markdown: diff, commands, amounts). */
+    preview: text("preview").notNull().default(""),
+    /** Why the agent/system wants this action, and the evidence behind it. */
+    rationale: text("rationale"),
+    guardViolations: jsonb("guard_violations").$type<string[]>().notNull().default([]),
+    executionMode: text("execution_mode").notNull().default("mock"),
+    output: jsonb("output").$type<Record<string, unknown>>(),
+    error: text("error"),
+    approvalId: uuid("approval_id").references(() => approvals.id, { onDelete: "set null" }),
+    outcome: actionOutcome("outcome").notNull().default("unknown"),
+    outcomeNote: text("outcome_note"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("tool_invocations_product_tool_time_idx").on(t.productId, t.toolId, t.createdAt.desc()),
+    index("tool_invocations_status_idx").on(t.status),
+    index("tool_invocations_run_idx").on(t.runId),
+  ],
+);
+
+/** What changed in a product, why, who authorized it, and how to undo it. */
+export const changeLog = pgTable(
+  "change_log",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    kind: changeKind("kind").notNull(),
+    status: changeStatus("status").notNull().default("proposed"),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    /** Links: { prUrl, prNumber, branch, commitSha, deployUrl, … } */
+    refs: jsonb("refs").$type<Record<string, unknown>>().notNull().default({}),
+    toolInvocationId: uuid("tool_invocation_id").references(() => toolInvocations.id, { onDelete: "set null" }),
+    incidentId: uuid("incident_id"),
+    runId: uuid("run_id").references(() => workflowRuns.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => agentTasks.id, { onDelete: "set null" }),
+    agentRole: agentRole("agent_role"),
+    /** "ceo", "gate", "policy:auto", "policy:earned_trust" */
+    authorizedBy: text("authorized_by").notNull(),
+    rollback: text("rollback"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("change_log_product_time_idx").on(t.productId, t.createdAt.desc())],
+);
+
+/** Bugs and production problems, and how each was fixed (the auto-healing trail). */
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    source: incidentSource("source").notNull(),
+    externalId: text("external_id"),
+    externalUrl: text("external_url"),
+    /** Stable grouping key (Sentry issue id / error signature) used for de-duplication. */
+    fingerprint: text("fingerprint").notNull(),
+    title: text("title").notNull(),
+    severity: incidentSeverity("severity").notNull().default("medium"),
+    status: incidentStatus("status").notNull().default("open"),
+    occurrences: integer("occurrences").notNull().default(1),
+    culprit: text("culprit"),
+    /** Stack trace / log excerpt with secrets and personal data scrubbed before storage. */
+    evidence: text("evidence"),
+    rootCause: text("root_cause"),
+    fixSummary: text("fix_summary"),
+    fixChangeId: uuid("fix_change_id").references(() => changeLog.id, { onDelete: "set null" }),
+    runId: uuid("run_id").references(() => workflowRuns.id, { onDelete: "set null" }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("incidents_fingerprint_uq").on(t.productId, t.source, t.fingerprint),
+    index("incidents_product_status_idx").on(t.productId, t.status),
+  ],
+);
+
+/** Global switches, e.g. { key: "actions.kill_switch", value: { engaged: true, reason, by, at } }. */
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull(),
+  updatedAt: updatedAt(),
+});
