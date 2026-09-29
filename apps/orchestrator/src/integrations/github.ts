@@ -140,7 +140,8 @@ export function createGithubTools(fetchImpl: typeof fetch = fetch): AnyToolDefin
     category: "code",
     risk: "reversible",
     maxAutonomy: "earned_trust",
-    allowedRoles: ["dev"],
+    // The Incident Responder proposes heal fixes the same way (draft only, same guards).
+    allowedRoles: ["dev", "sre"],
     input: ProposeChangeInput,
     output: ProposeChangeOutput,
     guards: changeGuards,
@@ -272,13 +273,43 @@ export function createGithubTools(fetchImpl: typeof fetch = fetch): AnyToolDefin
     simulated: z.boolean(),
   });
 
+  type CiResult = { status: string; conclusion: string | null };
+  /**
+   * CI results for a commit. Check runs need the "Checks" permission, which fine-grained personal tokens cannot have,
+   * so on 403 we read the same signal from Actions workflow runs ("Actions: Read") and commit statuses ("Commit statuses: Read").
+   * Nothing readable means "none", and merging stays refused.
+   */
+  async function ciResults(gh: ReturnType<typeof client>, base: string, sha: string): Promise<CiResult[]> {
+    try {
+      const runs = await gh<{ check_runs: CiResult[] }>("GET", `${base}/commits/${sha}/check-runs`);
+      return runs.check_runs ?? [];
+    } catch (err) {
+      if (!(err instanceof GithubError) || (err.status !== 403 && err.status !== 404)) throw err;
+    }
+    const optional = async <T,>(path: string): Promise<T | null> => {
+      try {
+        return await gh<T>("GET", path);
+      } catch (err) {
+        if (err instanceof GithubError && (err.status === 403 || err.status === 404)) return null;
+        throw err;
+      }
+    };
+    const [actions, statuses] = await Promise.all([
+      optional<{ workflow_runs: CiResult[] }>(`${base}/actions/runs?head_sha=${sha}&per_page=50`),
+      optional<{ statuses: Array<{ state: string }> }>(`${base}/commits/${sha}/status`),
+    ]);
+    return [
+      ...(actions?.workflow_runs ?? []).map((r) => ({ status: r.status, conclusion: r.conclusion })),
+      ...(statuses?.statuses ?? []).map((s) => ({ status: s.state === "pending" ? "in_progress" : "completed", conclusion: s.state === "success" ? "success" : s.state === "pending" ? null : "failure" })),
+    ];
+  }
+
   async function prStatus(i: z.infer<typeof PrRef>, creds: Credentials): Promise<z.infer<typeof PrStatus>> {
     const repo = parseGithubRepo(i.repoUrl)!;
     const gh = client(creds);
     const base = `/repos/${repo.owner}/${repo.repo}`;
     const pr = await gh<{ state: string; draft: boolean; merged: boolean; mergeable: boolean | null; head: { sha: string } }>("GET", `${base}/pulls/${i.prNumber}`);
-    const runs = await gh<{ check_runs: Array<{ status: string; conclusion: string | null }> }>("GET", `${base}/commits/${pr.head.sha}/check-runs`);
-    const list = runs.check_runs ?? [];
+    const list = await ciResults(gh, base, pr.head.sha);
     const checks = list.length === 0 ? "none" : list.some((r) => r.status !== "completed") ? "pending" : list.every((r) => ["success", "skipped", "neutral"].includes(r.conclusion ?? "")) ? "success" : "failure";
     return { state: pr.state, draft: pr.draft, merged: pr.merged, mergeable: pr.mergeable, checks, headSha: pr.head.sha, simulated: false };
   }
@@ -350,7 +381,7 @@ export const githubIntegration: IntegrationDefinition = {
       required: true,
       env: "GITHUB_TOKEN",
       pattern: /^(ghp_|github_pat_|gho_|ghs_)/,
-      help: "GitHub → Settings → Developer settings → Fine-grained tokens. Repository access: only the product repo(s). Permissions: Contents read/write, Pull requests read/write, Metadata read, Checks read, Commit statuses read.",
+      help: "GitHub → Settings → Developer settings → Fine-grained tokens. Repository access: only the product repo(s). Permissions: Contents read/write, Pull requests read/write, Metadata read, Commit statuses read, Actions read (fine-grained tokens have no Checks permission; CI is read from Actions and statuses instead).",
     },
   ],
   defaultSettings: {},

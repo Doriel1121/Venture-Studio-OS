@@ -32,6 +32,8 @@ import { TrailService } from "./actions/trail.js";
 import { Vault } from "./actions/vault.js";
 import { buildToolRegistry } from "./integrations/index.js";
 import { AssetStore } from "./services/assets.js";
+import { ModelHealthService } from "./health/model-health.js";
+import { RunRecovery } from "./health/recovery.js";
 
 export interface ContainerOverrides {
   log?: Logger;
@@ -57,7 +59,10 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     if (config.ANTHROPIC_API_KEY) providers.anthropic = new AnthropicProvider(config.ANTHROPIC_API_KEY);
     if (config.OPENAI_API_KEY) providers.openai = new OpenAICompatibleProvider("openai", config.OPENAI_API_KEY);
     if (config.XAI_API_KEY) providers.xai = new OpenAICompatibleProvider("xai", config.XAI_API_KEY, config.XAI_BASE_URL);
-    if (config.GEMINI_API_KEY) providers.gemini = new GeminiProvider(config.GEMINI_API_KEY);
+    if (config.GEMINI_API_KEY) {
+      const fallbacks = config.GEMINI_FALLBACK_MODELS.split(",").map((m) => m.trim()).filter(Boolean);
+      providers.gemini = new GeminiProvider(config.GEMINI_API_KEY, fallbacks);
+    }
     if (config.COHERE_API_KEY) providers.cohere = new CohereProvider(config.COHERE_API_KEY);
   }
 
@@ -106,6 +111,14 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
   }
   const runs = new RunService(db, queue, budget, events, actions);
 
+  // Studio self-healing: diagnosed failures with automatic recovery, and model health with verified switches.
+  const recovery = new RunRecovery(db, engine, store, queue, log);
+  const modelHealth = new ModelHealthService(db, models, providers, events, log, {
+    live: config.LLM_MODE === "live",
+    geminiFallbacks: config.GEMINI_FALLBACK_MODELS.split(",").map((m) => m.trim()).filter(Boolean),
+  });
+  await modelHealth.loadOverrides().catch((err) => log.warn({ err }, "could not load model overrides"));
+
   return {
     config,
     log,
@@ -133,6 +146,8 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     tools,
     actions,
     assets,
+    recovery,
+    modelHealth,
     async close() {
       await queue.close();
       await Promise.allSettled([redis.quit(), pool.end()]);

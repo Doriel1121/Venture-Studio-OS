@@ -224,7 +224,7 @@ export function createSandboxTools(): AnyToolDefinition[] {
     category: "compute",
     risk: "sandbox",
     maxAutonomy: "auto",
-    allowedRoles: ["dev", "cto", "devops"],
+    allowedRoles: ["dev", "cto", "devops", "sre"],
     input: RunChecksInput,
     output: RunChecksOutput,
     guards: (i) => [

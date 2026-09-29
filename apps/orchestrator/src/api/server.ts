@@ -13,8 +13,13 @@ import {
   ProductProfileSchema,
   RUN_STATUSES,
 } from "@vsos/shared";
-import { agentEvents, agentTasks, approvals, artifacts, llmUsage, memories, productMetrics, products, workflowRuns } from "@vsos/db";
+import { agentEvents, agentTasks, approvals, artifacts, llmUsage, memories, productMetrics, products, repoRevisions, workflowRuns } from "@vsos/db";
 import { loadProductSnapshot } from "../agents/context.js";
+import { RevisionPolicySchema, revisionPolicy } from "../repo/dispatch.js";
+import { HealPolicySchema, healPolicy } from "../heal/dispatch.js";
+import { syncVenture } from "../repo/watcher.js";
+
+const lastRepoSync = new Map<string, number>();
 import { AGENTS } from "../agents/registry.js";
 import type { Container } from "../container.js";
 import { AppError, NotFoundError } from "../errors.js";
@@ -23,6 +28,7 @@ import { EventHub } from "./event-hub.js";
 import { registerInsightRoutes } from "./insights.js";
 import { registerIntakeRoutes } from "./intake.js";
 import { registerActionRoutes } from "./actions-api.js";
+import { registerSystemRoutes } from "./system-api.js";
 import { registerWebhooks } from "./webhooks.js";
 
 const Id = z.object({ id: z.string().uuid() });
@@ -140,6 +146,7 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   registerInsightRoutes(app, c);
   registerIntakeRoutes(app, c);
   registerActionRoutes(app, c);
+  registerSystemRoutes(app, c);
   await registerWebhooks(app, c);
 
   // ─── Portfolio ─────────────────────────────────────────────────────────────
@@ -188,7 +195,14 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   app.get("/products/:id", async (req) => {
     const { id } = Id.parse(req.params);
     const snapshot = await loadProductSnapshot(c.db, c.budget, id);
-    const [runs, latestArtifacts] = await Promise.all([
+    // Opening a venture nudges a repository check in the background (throttled); the watcher covers the rest.
+    const last = lastRepoSync.get(id) ?? 0;
+    if (snapshot.repoUrl && Date.now() - last > 60_000) {
+      lastRepoSync.set(id, Date.now());
+      void syncVenture(c, id).catch((err) => c.log.warn({ err, productId: id }, "repository sync on open failed"));
+    }
+    const [head, runs, latestArtifacts, revision] = await Promise.all([
+      c.db.select({ headSha: products.headSha, headBranch: products.headBranch, settings: products.settings }).from(products).where(eq(products.id, id)),
       c.db.select().from(workflowRuns).where(eq(workflowRuns.productId, id)).orderBy(desc(workflowRuns.createdAt)).limit(20),
       c.db
         .select({ id: artifacts.id, type: artifacts.type, title: artifacts.title, version: artifacts.version, metadata: artifacts.metadata, createdAt: artifacts.createdAt })
@@ -196,8 +210,57 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
         .where(eq(artifacts.productId, id))
         .orderBy(desc(artifacts.createdAt))
         .limit(50),
+      c.db.select().from(repoRevisions).where(eq(repoRevisions.productId, id)).orderBy(desc(repoRevisions.createdAt)).limit(1),
     ]);
-    return { ...snapshot, runs, artifacts: latestArtifacts };
+    // Approved decisions the repository has moved past: shown so the CEO knows what no longer describes the code.
+    const staleApprovals = await c.db
+      .select({ id: approvals.id, type: approvals.type, title: approvals.title, decidedAt: approvals.decidedAt, runId: approvals.runId })
+      .from(approvals)
+      .where(and(eq(approvals.productId, id), eq(approvals.status, "approved"), eq(approvals.revisionStatus, "stale")))
+      .orderBy(desc(approvals.createdAt))
+      .limit(20);
+    return {
+      ...snapshot,
+      headSha: head[0]?.headSha ?? null,
+      headBranch: head[0]?.headBranch ?? null,
+      revisionPolicy: revisionPolicy(head[0]?.settings),
+      healingPolicy: healPolicy(head[0]?.settings),
+      runs,
+      artifacts: latestArtifacts,
+      revision: revision[0] ?? null,
+      staleApprovals,
+    };
+  });
+
+  /** What the studio does when the venture's repository moves outside it (off / ask / auto, daily cap, cost cap). */
+  app.put("/products/:id/revision-policy", async (req) => {
+    const { id } = Id.parse(req.params);
+    const [existing] = await c.db.select({ settings: products.settings }).from(products).where(eq(products.id, id));
+    if (!existing) throw new NotFoundError("Product", id);
+    const policy = RevisionPolicySchema.parse({ ...revisionPolicy(existing.settings), ...(req.body as object) });
+    await c.db.update(products).set({ settings: { ...existing.settings, revisions: policy } }).where(eq(products.id, id));
+    await c.events.emit({ productId: id, type: "revision.policy_changed", message: `Auto-analysis set to ${policy.mode} (daily cap ${policy.dailyCap}, $${policy.costLimitUsd} per review)`, data: policy });
+    return policy;
+  });
+
+  /** What the studio does when a production incident opens: off / ask / auto, severity threshold, caps, circuit breaker. */
+  app.put("/products/:id/healing-policy", async (req) => {
+    const { id } = Id.parse(req.params);
+    const [existing] = await c.db.select({ settings: products.settings }).from(products).where(eq(products.id, id));
+    if (!existing) throw new NotFoundError("Product", id);
+    const policy = HealPolicySchema.parse({ ...healPolicy(existing.settings), ...(req.body as object) });
+    await c.db.update(products).set({ settings: { ...existing.settings, healing: policy } }).where(eq(products.id, id));
+    await c.events.emit({ productId: id, type: "heal.policy_changed", message: `Auto-healing set to ${policy.mode} (≥ ${policy.minSeverity}, ${policy.dailyCap}/day, $${policy.costLimitUsd} per heal, stop after ${policy.maxAttempts} attempts)`, data: policy });
+    return policy;
+  });
+
+  /** Check the repository now instead of waiting for the watcher. */
+  app.post("/products/:id/revisions/sync", async (req, reply) => {
+    const { id } = Id.parse(req.params);
+    lastRepoSync.set(id, Date.now());
+    await syncVenture(c, id);
+    const [revision] = await c.db.select().from(repoRevisions).where(eq(repoRevisions.productId, id)).orderBy(desc(repoRevisions.createdAt)).limit(1);
+    return reply.send({ revision: revision ?? null });
   });
 
   app.patch("/products/:id", async (req) => {

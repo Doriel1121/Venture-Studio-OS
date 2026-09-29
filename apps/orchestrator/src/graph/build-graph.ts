@@ -1,12 +1,16 @@
 import { END, START, StateGraph, interrupt, type BaseCheckpointSaver } from "@langchain/langgraph";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { AgentRole } from "@vsos/shared";
-import type { Database } from "@vsos/db";
+import { approvals, changeLog, incidents, products, repoRevisions, type Database } from "@vsos/db";
 import { loadProductSnapshot, loadUpstream } from "../agents/context.js";
 import { loadGithubSnapshot } from "../repo/github-snapshot.js";
+import { loadRevisionDiff } from "../repo/github-diff.js";
+import { CODE_BOUND_APPROVALS } from "../repo/revisions.js";
+import type { RunInput } from "./engine.js";
 import type { CriticVerdict } from "../agents/critic.js";
 import type { AgentExecutor } from "../agents/executor.js";
 import { AGENTS, getAgent } from "../agents/registry.js";
-import type { AgentContext, AnyAgentDefinition } from "../agents/types.js";
+import type { AgentContext, AnyAgentDefinition, IncidentContext, ProductSnapshot, RevisionContext } from "../agents/types.js";
 import { AppError } from "../errors.js";
 import type { CallAttribution } from "../llm/types.js";
 import type { Logger } from "../logger.js";
@@ -84,10 +88,17 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       store.ceoFeedback(s.runId, def.role, task.id),
     ]);
     const revising = (s.verdict && !s.verdict.passed) || s.decision?.status === "rejected";
-    const wantsCode = def.role === "cto" || def.role === "dev";
+    const revision = def.role === "analyst" ? await revisionContext(s, task, product.repoUrl) : null;
+    const incident = def.role === "sre" ? await incidentContext(s) : null;
+    const wantsCode = def.role === "cto" || def.role === "dev" || def.role === "sre";
     let codebase: AgentContext["codebase"] = null;
     if (wantsCode && product.repoUrl) {
-      const hint = workItem ? `${workItem.title}\n${workItem.description}\n${workItem.acceptanceCriteria.join("\n")}` : "";
+      // The Incident Responder gets the files named in the stack trace in full.
+      const hint = incident
+        ? `${incident.culprit ?? ""}\n${incident.evidence ?? ""}`
+        : workItem
+          ? `${workItem.title}\n${workItem.description}\n${workItem.acceptanceCriteria.join("\n")}`
+          : "";
       const token = await deps.githubToken?.(s.productId).catch(() => undefined);
       codebase = await loadGithubSnapshot(product.repoUrl, hint, deps.fetchImpl ?? fetch, token).catch((err: unknown) => {
         deps.log.warn({ err, repoUrl: product.repoUrl }, "could not read the product repository");
@@ -105,8 +116,123 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       previousAttempt: revising && task.output && s.verdict ? { output: task.output, verdict: s.verdict } : null,
       research: (task.input.research as AgentContext["research"]) ?? null,
       codebase,
+      revision,
+      incident,
       ...(await releaseContext(s, def)),
     };
+  }
+
+  /** The incident a heal run fixes, with the outcome of earlier attempts (a regression means the last fix did not hold). */
+  async function incidentContext(s: WorkflowStateType): Promise<IncidentContext | null> {
+    const run = await store.getRun(s.runId);
+    const ref = (run.input as unknown as RunInput).incident;
+    if (!ref) return null;
+    const [row] = await deps.db.select().from(incidents).where(eq(incidents.id, ref.id));
+    if (!row) return null;
+    const attempts = ((row.metadata as { healAttempts?: IncidentContext["previousAttempts"] }).healAttempts ?? []).filter((a) => a.runId !== s.runId);
+    return {
+      id: row.id,
+      title: row.title,
+      severity: row.severity,
+      source: row.source,
+      status: row.status,
+      culprit: row.culprit,
+      evidence: row.evidence ? row.evidence.slice(0, 12_000) : null,
+      occurrences: row.occurrences,
+      firstSeenAt: row.firstSeenAt.toISOString(),
+      lastSeenAt: row.lastSeenAt.toISOString(),
+      externalUrl: row.externalUrl,
+      previousAttempts: attempts,
+    };
+  }
+
+  /** After a heal run's actions: link the proposed fix to the incident so a merge can resolve it. */
+  async function linkIncidentFix(s: WorkflowStateType, taskId: string, output: { rootCause?: { summary?: string }; fix?: { summary?: string } }) {
+    const run = await store.getRun(s.runId);
+    const ref = (run.input as unknown as RunInput).incident;
+    if (!ref) return;
+    const [change] = await deps.db
+      .select({ id: changeLog.id })
+      .from(changeLog)
+      .where(and(eq(changeLog.taskId, taskId), eq(changeLog.kind, "code")))
+      .orderBy(desc(changeLog.createdAt))
+      .limit(1);
+    await deps.db
+      .update(incidents)
+      .set({ status: change ? "fix_proposed" : "fixing", rootCause: output.rootCause?.summary ?? null, fixSummary: output.fix?.summary ?? null, ...(change ? { fixChangeId: change.id } : {}) })
+      .where(eq(incidents.id, ref.id));
+    if (change) await deps.db.update(changeLog).set({ incidentId: ref.id }).where(eq(changeLog.id, change.id));
+    await events.emit({ productId: s.productId, runId: s.runId, taskId, agentRole: "sre", type: change ? "heal.fix_proposed" : "heal.no_pr", message: change ? "Fix proposed as a draft PR: the incident resolves when it is merged and does not recur" : "The fix was not proposed as a PR (see the run's actions)", data: { incidentId: ref.id, changeId: change?.id ?? null } });
+  }
+
+  /**
+   * The repository range for the Product Analyst: the full compare diff (patches within a budget) plus the
+   * approved decisions it must judge. Loaded once per task and reused across attempts. Without GitHub access
+   * it falls back to the commits and paths recorded when the revision was detected.
+   */
+  async function revisionContext(s: WorkflowStateType, task: TaskRow, repoUrl: string | null): Promise<RevisionContext | null> {
+    const cached = task.input.revision as RevisionContext | undefined;
+    if (cached) return cached;
+    const run = await store.getRun(s.runId);
+    const range = (run.input as unknown as RunInput).revision;
+    if (!range) return null;
+
+    const decided = await deps.db
+      .select({ type: approvals.type, title: approvals.title, revisionStatus: approvals.revisionStatus })
+      .from(approvals)
+      .where(and(eq(approvals.productId, s.productId), eq(approvals.status, "approved"), inArray(approvals.type, [...CODE_BOUND_APPROVALS])));
+    const seen = new Set<string>();
+    const decisions = decided
+      .filter((a) => (seen.has(`${a.type}:${a.title}`) ? false : (seen.add(`${a.type}:${a.title}`), true)))
+      .map((a) => ({ type: a.type, title: a.title, stale: a.revisionStatus === "stale" }));
+
+    const token = await deps.githubToken?.(s.productId).catch(() => undefined);
+    let diff = repoUrl
+      ? await loadRevisionDiff(repoUrl, { branch: range.branch, fromSha: range.beforeSha, toSha: range.sha }, deps.fetchImpl ?? fetch, token).catch((err: unknown) => {
+          log.warn({ err, repoUrl }, "could not read the revision diff");
+          return null;
+        })
+      : null;
+    if (!diff) {
+      const [recorded] = await deps.db.select().from(repoRevisions).where(and(eq(repoRevisions.productId, s.productId), eq(repoRevisions.commitSha, range.sha))).limit(1);
+      const lines = (recorded?.commitMessage ?? "").split("\n").filter(Boolean);
+      diff = {
+        branch: range.branch,
+        fromSha: range.beforeSha,
+        toSha: range.sha,
+        commits: lines.map((l) => ({ sha: l.split(" ")[0] ?? range.sha, message: l.split(" ").slice(1).join(" ") })),
+        files: (recorded?.changedPaths ?? []).map((path) => ({ path, status: "modified", additions: 0, deletions: 0, patch: null })),
+        truncated: true,
+      };
+    }
+    const revision: RevisionContext = { ...diff, approvals: decisions };
+    await store.updateTask(task.id, { input: { ...task.input, revision } });
+    return revision;
+  }
+
+  /** Applies an approved agent's profile edit and records it with the previous values (rollback) in the change log. */
+  async function applyProfilePatch(s: WorkflowStateType, def: AnyAgentDefinition, output: unknown, profile: ProductSnapshot["profile"], artifactId: string, taskId: string) {
+    if (!def.profilePatch || s.decision?.status !== "approved") return;
+    const result = def.profilePatch(output, profile);
+    if (!result) return;
+    const keys = Object.keys(result.patch) as Array<keyof typeof profile>;
+    const before = Object.fromEntries(keys.map((k) => [k, profile[k]]));
+    const [row] = await deps.db.select({ profile: products.profile }).from(products).where(eq(products.id, s.productId));
+    await deps.db.update(products).set({ profile: { ...(row?.profile ?? {}), ...result.patch } }).where(eq(products.id, s.productId));
+    await deps.db.insert(changeLog).values({
+      productId: s.productId,
+      kind: "data",
+      status: "applied",
+      title: `Product profile updated by the ${def.title}`,
+      summary: result.summary,
+      refs: { artifactId, approvalId: s.approvalId, fields: keys, before, after: result.patch },
+      runId: s.runId,
+      taskId,
+      agentRole: def.role,
+      authorizedBy: "gate",
+      rollback: `Restore ${keys.join(" and ")} from refs.before of this change-log entry.`,
+    });
+    await events.emit({ productId: s.productId, runId: s.runId, taskId, agentRole: def.role, type: "profile.updated", message: result.summary, data: { artifactId, fields: keys } });
   }
 
   /** DevOps/QA context: every Dev change set of the run and the PRs/previews already created. */
@@ -313,6 +439,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       },
     });
     await store.updateTask(task.id, { status: "completed", completedAt: new Date() });
+    await applyProfilePatch(s, def, output, product.profile, artifact.id, task.id);
 
     await recordLearnings(s, def, task, product.name).catch((err) => log.warn({ err, taskId: task.id }, "failed to record learnings"));
 
@@ -412,7 +539,34 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       // QA loop: real (not simulated) failing sandbox checks send the change set back to its author with the
       // exact failures, instead of proposing broken code. The fixed version is reviewed and approved again.
       const out = result.state === "executed" ? (result.output as { passed?: boolean; simulated?: boolean; results?: Array<{ command: string; exitCode: number; outputTail: string }>; install?: { exitCode: number; outputTail: string } | null } | null) : null;
-      if (p.toolId === "sandbox.run_checks" && result.state === "executed" && result.status === "succeeded" && out && out.passed === false && !out.simulated && s.qaRound < MAX_QA_ROUNDS) {
+      const realRun = p.toolId === "sandbox.run_checks" && result.state === "executed" && result.status === "succeeded" && out && !out.simulated;
+
+      // A reproduction test must FAIL on the current code; if it passes, it does not reproduce the bug.
+      if (p.expect === "fail") {
+        if (realRun && out.passed === true && s.qaRound < MAX_QA_ROUNDS) {
+          const issue = "The reproduction test PASSED on the current code, so it does not reproduce the incident. Rewrite it so it fails for exactly this bug.";
+          const verdict: CriticVerdict = {
+            attempt: s.attempt,
+            source: "validation",
+            validationIssues: [issue],
+            weightedScore: 0,
+            passed: false,
+            criteria: [],
+            blockingIssues: [issue],
+            requiredChanges: ["Make the reproduction test fail on the current code for the incident's root cause, and pass with the fix."],
+            strengths: [],
+            lessonsForAgent: [],
+            summary: `The reproduction test did not reproduce the bug; sent back (QA round ${s.qaRound + 1}/${MAX_QA_ROUNDS}).`,
+          };
+          await store.appendReview(task.id, { ...verdict, round: s.round, qa: true });
+          await store.updateTask(task.id, { status: "running", completedAt: null });
+          await events.emit({ productId: s.productId, runId: s.runId, taskId: task.id, agentRole: role, type: "qa.not_reproduced", message: verdict.summary, data: {} });
+          return { actionApprovalId: null, verdict, attempt: 0, decision: null, qaRound: s.qaRound + 1, qaRework: true };
+        }
+        if (realRun) await events.emit({ productId: s.productId, runId: s.runId, taskId: task.id, agentRole: role, type: "qa.reproduced", message: out.passed ? "Reproduction test passed (not a reproduction)" : "Bug reproduced: the test fails on the current code", data: {} });
+        continue;
+      }
+      if (realRun && out.passed === false && s.qaRound < MAX_QA_ROUNDS) {
         const failing = [
           ...(out.install && out.install.exitCode !== 0 ? [{ command: "install", exitCode: out.install.exitCode, outputTail: out.install.outputTail }] : []),
           ...(out.results ?? []).filter((r) => r.exitCode !== 0),
@@ -445,6 +599,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         }
       }
     }
+    if (role === "sre") await linkIncidentFix(s, task.id, task.output as Parameters<typeof linkIncidentFix>[2]);
     if (proposals.length) {
       await events.emit({
         productId: s.productId,

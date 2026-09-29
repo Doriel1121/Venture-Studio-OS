@@ -3,6 +3,7 @@ import { buildServer } from "./api/server.js";
 import { loadConfig } from "./config.js";
 import { createContainer } from "./container.js";
 import { startWorkflowWorker } from "./queue/queue.js";
+import { RepoWatcher } from "./repo/watcher.js";
 
 const config = loadConfig();
 const c = await createContainer(config);
@@ -15,9 +16,21 @@ if (config.LLM_MODE === "mock") log.warn("LLM_MODE=mock — agents return fixtur
 await c.memory.backfillEmbeddings().catch((err) => log.error({ err }, "embedding backfill failed"));
 
 let worker: Worker | undefined;
+let watcher: RepoWatcher | undefined;
 if (config.PROCESS_ROLE !== "api") {
-  worker = startWorkflowWorker({ redisUrl: config.REDIS_URL, engine: c.engine, concurrency: config.WORKER_CONCURRENCY, log });
+  worker = startWorkflowWorker({
+    redisUrl: config.REDIS_URL,
+    engine: c.engine,
+    concurrency: config.WORKER_CONCURRENCY,
+    log,
+    onFailure: (runId, err) => c.recovery.handleFailure(runId, err),
+    // A model switch made from the dashboard (API process) applies to the next job here.
+    beforeJob: async () => void (await c.modelHealth.loadOverrides()),
+  });
   log.info({ concurrency: config.WORKER_CONCURRENCY }, "workflow worker started");
+  watcher = new RepoWatcher(c, config.REPO_WATCH_INTERVAL_SEC * 1000);
+  watcher.start();
+  c.modelHealth.start(config.MODEL_HEALTH_INTERVAL_MIN * 60_000);
 }
 
 const app = config.PROCESS_ROLE !== "worker" ? await buildServer(c) : undefined;
@@ -29,6 +42,8 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   log.info({ signal }, "shutting down");
   // Stop taking work first; in-flight graph steps are checkpointed and resume on another worker.
+  watcher?.stop();
+  c.modelHealth.stop();
   await Promise.allSettled([worker?.close(), app?.close()]);
   await c.close();
   process.exit(0);

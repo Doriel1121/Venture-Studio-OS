@@ -36,6 +36,34 @@
       "when": 1790550000000,
       "tag": "0004_product_blueprint",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1790600000000,
+      "tag": "0005_repo_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790650000000,
+      "tag": "0006_revision_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790700000000,
+      "tag": "0007_product_analyst",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790750000000,
+      "tag": "0008_self_healing",
+      "breakpoints": true
     }
   ]
 }

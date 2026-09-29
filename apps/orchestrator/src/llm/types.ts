@@ -90,6 +90,11 @@ export interface LlmProvider {
     mock?: () => unknown;
   }): Promise<ProviderStructuredResult>;
   webResearch?(req: WebResearchRequest): Promise<ProviderWebResearchResult>;
+  /**
+   * One tiny request to `model` with no retries and no fallback, so the health check sees the model's real state.
+   * Throws the provider error. Providers without it are probed with a minimal structured request.
+   */
+  probe?(model: string): Promise<void>;
 }
 
 export const emptyUsage = (): TokenUsage => ({

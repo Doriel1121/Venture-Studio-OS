@@ -56,7 +56,37 @@ export function readDevChanges(ctx: AgentContext): Array<DevChangeView & { artif
   });
 }
 
+/** What the CPO, CTO and Dev rely on from the Product Analyst in a revision review. */
+export const AnalysisContract = ref({
+  range: ref({ branch: z.string(), toSha: z.string() }),
+  changes: z.array(ref({ id: z.string(), title: z.string(), kind: z.string(), userFacing: z.boolean() })),
+  approvalImpacts: z.array(ref({ area: z.string(), impact: z.enum(["none", "update_needed", "invalidated"]), explanation: z.string() })),
+  recommendedFollowUps: z.array(ref({ role: z.string(), priority: z.string(), reason: z.string() })),
+});
+export type AnalysisView = z.infer<typeof AnalysisContract>;
+
+/**
+ * Brief line for stages that follow the analyst in a revision review. The full analysis is in <upstream_artifacts>;
+ * this tells the agent what the analyst expects from its role.
+ */
+export function revisionBriefLine(ctx: AgentContext, role: "cpo" | "cto" | "dev" | "cdo"): string | null {
+  const a = readUpstream(ctx, "analyst");
+  if (!a) return null;
+  const area = role === "cpo" ? "prd" : role === "cdo" ? "design" : role === "cto" ? "architecture" : "pull_request";
+  const impact = a.approvalImpacts.filter((i) => i.area === area && i.impact !== "none");
+  const asks = a.recommendedFollowUps.filter((f) => f.role === role);
+  return [
+    `This run reviews repository changes made outside the studio (${a.range.branch} @ ${a.range.toSha.slice(0, 7)}). The CEO-approved Product Analyst assessment is in <upstream_artifacts> (role "analyst"): treat its changes as the current state of the code, not as proposals.`,
+    impact.length ? `Your approved ${area} is affected: ${impact.map((i) => `${i.impact.replace("_", " ")}: ${i.explanation}`).join(" ")}` : "",
+    asks.length ? `The analyst asks you to: ${asks.map((f) => `(${f.priority}) ${f.reason}`).join(" ")}` : "",
+    "Evolve the existing artifact to match the code: keep ids stable, change only what the analysis requires, and list what you changed.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export const CONTRACTS = {
+  analyst: AnalysisContract,
   researcher: ResearchContract,
   cpo: PrdContract,
   cdo: DesignContract,

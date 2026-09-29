@@ -1,4 +1,4 @@
-import { Brain, Code2, Compass, Megaphone, Palette, Rocket, ScanSearch, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Brain, Code2, Compass, GitCompareArrows, LifeBuoy, Megaphone, Palette, Rocket, ScanSearch, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { AgentRole } from "./types";
 
 /**
@@ -14,11 +14,17 @@ export const AGENT_META: Record<AgentRole, { color: string; icon: LucideIcon; or
   devops: { color: "var(--agent-devops)", icon: Rocket, order: 5, initials: "OP" },
   cmo: { color: "var(--agent-cmo)", icon: Megaphone, order: 6, initials: "MO" },
   critic: { color: "var(--agent-critic)", icon: ShieldCheck, order: 7, initials: "CR" },
+  // Runs on demand, first, when the repository changes outside the studio.
+  analyst: { color: "var(--agent-analyst)", icon: GitCompareArrows, order: -1, initials: "PA" },
+  // Runs on demand when a production incident is healed.
+  sre: { color: "var(--agent-sre)", icon: LifeBuoy, order: 5.5, initials: "IR" },
 };
 
 /** Every producing agent, in pipeline order (build: researcher → devops; growth adds the CMO). */
 export const PIPELINE_ROLES: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
-export const ALL_ROLES: AgentRole[] = [...PIPELINE_ROLES, "critic"];
+/** On-demand stages (not part of a default mission). */
+export const ON_DEMAND_ROLES: AgentRole[] = ["analyst", "sre"];
+export const ALL_ROLES: AgentRole[] = [...ON_DEMAND_ROLES, ...PIPELINE_ROLES, "critic"];
 
 /** Default stage order of each workflow graph. */
 export const GRAPH_PIPELINES = {

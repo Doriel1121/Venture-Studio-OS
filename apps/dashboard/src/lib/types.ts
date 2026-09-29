@@ -65,10 +65,70 @@ export interface Run {
   goal: string;
   input: { pipeline: AgentRole[]; options: { requireApprovals: boolean; maxAttemptsPerStage: number; maxDevWorkItems: number; instructions: string | null }; costLimitUsd?: number };
   error: string | null;
+  /** Diagnosis of the last failure and the automatic recovery scheduled for it. */
+  failure?: RunFailure | null;
   startedAt: string | null;
   finishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type FailureCategory =
+  | "model_retired"
+  | "quota_daily"
+  | "rate_limited"
+  | "overloaded"
+  | "network"
+  | "auth"
+  | "truncated"
+  | "invalid_output"
+  | "refused"
+  | "missing_upstream"
+  | "unknown";
+
+export interface RunFailure {
+  category: FailureCategory;
+  title: string;
+  explanation: string;
+  fix: string;
+  retry: "later" | "never";
+  retryAt: string | null;
+  suggestedModel: string | null;
+  detail: string;
+  failedAt: string;
+  node: string | null;
+  autoRetries: number;
+  maxAutoRetries: number;
+  nextRetryAt: string | null;
+}
+
+export type ModelStatus = "ok" | "degraded" | "quota_exhausted" | "no_quota" | "retired" | "auth" | "error";
+
+export interface ModelHealth {
+  provider: string;
+  model: string;
+  slots: string[];
+  status: ModelStatus;
+  title: string;
+  detail: string | null;
+  suggestion: string | null;
+  checkedAt: string;
+}
+
+export interface ModelsOverview {
+  llmMode: "mock" | "live";
+  slots: Array<{ slot: string; provider: string; model: string; effort: string; source: "default" | "env" | "override"; configured: string; envKey: string }>;
+  health: { checkedAt: string; models: ModelHealth[]; autoSwitched: Array<{ slot: string; from: string; to: string }> } | null;
+  policy: { autoSwitch: boolean };
+}
+
+export type HealMode = "off" | "ask" | "auto";
+export interface HealingPolicy {
+  mode: HealMode;
+  minSeverity: "low" | "medium" | "high" | "critical";
+  dailyCap: number;
+  costLimitUsd: number;
+  maxAttempts: number;
 }
 
 export interface CriticVerdict {
@@ -158,6 +218,40 @@ export interface RunDetail extends Run {
   artifacts: ArtifactMeta[];
 }
 
+export interface RepoRevision {
+  id: string;
+  branch: string;
+  commitSha: string;
+  beforeSha: string | null;
+  source: "studio" | "external";
+  classification: "covered" | "in_scope" | "contract_code" | "contract_product" | "blueprint";
+  disposition: "received" | "working" | "none" | "pending_ack" | "pending_review" | "rerun_queued" | "escalated" | "deferred" | "superseded" | "acknowledged" | "declined";
+  changedPaths: string[];
+  commitMessage: string | null;
+  runId: string | null;
+  approvalId: string | null;
+  dispatchedAt?: string | null;
+  createdAt: string;
+}
+
+export type RevisionMode = "off" | "ask" | "auto";
+
+/** An approved decision the repository has since moved past. */
+export interface StaleApproval {
+  id: string;
+  type: string;
+  title: string;
+  decidedAt: string | null;
+  runId: string | null;
+}
+
+/** What the studio does when the venture's repository moves outside it. */
+export interface RevisionPolicy {
+  mode: RevisionMode;
+  dailyCap: number;
+  costLimitUsd: number;
+}
+
 export interface ProductDetail {
   id: string;
   slug: string;
@@ -168,6 +262,12 @@ export interface ProductDetail {
   repoUrl: string | null;
   profile: ProductProfile;
   blueprint: ProductBlueprint | null;
+  headSha?: string | null;
+  headBranch?: string | null;
+  revision?: RepoRevision | null;
+  revisionPolicy?: RevisionPolicy;
+  staleApprovals?: StaleApproval[];
+  healingPolicy?: HealingPolicy;
   latestMetrics: MetricsSnapshot | null;
   previousMetrics: MetricsSnapshot | null;
   budget: BudgetStatus;

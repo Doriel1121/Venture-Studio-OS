@@ -101,6 +101,8 @@ export const ARTIFACT_ROLE: Record<ArtifactType, AgentRole> = {
   pull_request: "dev",
   campaign: "cmo",
   release_plan: "devops",
+  revision_analysis: "analyst",
+  incident_fix: "sre",
 };
 
 export const ARTIFACT_ORDER: ArtifactType[] = ["research_report", "prd", "design_spec", "architecture", "code_change", "pull_request", "release_plan", "campaign"];

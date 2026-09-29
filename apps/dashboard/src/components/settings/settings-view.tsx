@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Check, CheckCircle2, Cpu, Database, FileText, Keyboard, Languages, Palette, Radio, ServerCrash, XCircle, Zap } from "lucide-react";
 import { motion } from "motion/react";
@@ -9,7 +9,8 @@ import { useI18n } from "@/i18n/client";
 import { ACCENTS, LOCALES, LOCALE_META, dirOf, type Accent, type Locale } from "@/i18n/config";
 import { createTranslator, type MessageKey } from "@/i18n/translator";
 import { AGENT_META } from "@/lib/agents";
-import type { AgentInfo, Health } from "@/lib/types";
+import type { AgentInfo, Health, ModelsOverview } from "@/lib/types";
+import { ModelHealthPanel } from "./model-health";
 import { effortLabel, providerLabel } from "../agents/labels";
 import { AgentAvatar, SectionTitle } from "../ui/domain";
 import { useToast } from "../ui/interactive";
@@ -26,7 +27,7 @@ const SWATCH: Record<Accent, [string, string]> = {
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.05 * i, duration: 0.6, ease: [0.22, 1, 0.36, 1] as const } });
 
-export function SettingsView({ locale, accent, health, agents, version }: { locale: Locale; accent: Accent; health: Health | null; agents: AgentInfo[] | null; version: string }) {
+export function SettingsView({ locale, accent, health, agents, models, version }: { locale: Locale; accent: Accent; health: Health | null; agents: AgentInfo[] | null; models: ModelsOverview | null; version: string }) {
   const { t } = useI18n();
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -52,6 +53,9 @@ export function SettingsView({ locale, accent, health, agents, version }: { loca
 
       <motion.div {...rise(5)}>
         <ModelsPanel agents={agents} llmMode={health?.llmMode ?? null} />
+      </motion.div>
+      <motion.div {...rise(5)}>
+        <ModelHealthPanel overview={models} />
       </motion.div>
       <motion.div {...rise(6)}>
         <AboutPanel version={version} />

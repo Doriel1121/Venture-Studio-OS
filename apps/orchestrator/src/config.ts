@@ -38,6 +38,12 @@ const EnvSchema = z.object({
   MODEL_CMO: z.string().optional(),
   MODEL_CRITIC: z.string().optional(),
   MODEL_DEVOPS: z.string().optional(),
+  MODEL_ANALYST: z.string().optional(),
+  MODEL_SRE: z.string().optional(),
+  /** How often worker processes check that every configured model still answers (minutes). Each check spends one request per model, which matters on free tiers. 0 disables. */
+  MODEL_HEALTH_INTERVAL_MIN: z.coerce.number().int().min(0).default(1440),
+  /** Gemini models tried in order when the requested one stays overloaded, out of quota or retired. Empty disables. */
+  GEMINI_FALLBACK_MODELS: z.string().default("gemini-3.7-flash,gemini-2.5-flash"),
   MODEL_WEB_RESEARCH: z.string().optional(),
   EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   /** JSON map overriding/adding prices: {"openai:gpt-5":{"inputPerMTok":1.25,"outputPerMTok":10}} */
@@ -65,6 +71,8 @@ const EnvSchema = z.object({
   PLAYWRIGHT_IMAGE: z.string().default("mcr.microsoft.com/playwright:v1.55.0-noble"),
   /** Where binary assets (UI recordings, screenshots, reports) are stored. Relative paths resolve from the repo root. */
   ASSETS_DIR: z.string().default("data/assets"),
+  /** How often worker processes poll product repositories for pushes (seconds). 0 disables the watcher. */
+  REPO_WATCH_INTERVAL_SEC: z.coerce.number().int().min(0).default(300),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

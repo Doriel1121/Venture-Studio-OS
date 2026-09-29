@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { AgentRole, ApprovalType, ArtifactType, RunStatus, TaskStatus } from "@vsos/shared";
-import { agentTasks, approvals, artifacts, changeLog, workflowRuns, type Database } from "@vsos/db";
+import { agentTasks, approvals, artifacts, changeLog, products, workflowRuns, type Database } from "@vsos/db";
 import { NotFoundError, RunCancelledError } from "../errors.js";
 
 export type RunRow = typeof workflowRuns.$inferSelect;
@@ -21,7 +21,7 @@ export class WorkflowStore {
     return run;
   }
 
-  async updateRun(runId: string, patch: Partial<Pick<RunRow, "status" | "currentNode" | "error" | "startedAt" | "finishedAt">>): Promise<void> {
+  async updateRun(runId: string, patch: Partial<Pick<RunRow, "status" | "currentNode" | "error" | "startedAt" | "finishedAt" | "failure">>): Promise<void> {
     await this.db.update(workflowRuns).set(patch).where(eq(workflowRuns.id, runId));
   }
 
@@ -92,8 +92,12 @@ export class WorkflowStore {
     summary: string;
     payload: Record<string, unknown>;
     amountUsd?: number | null;
+    /** SHA the draft was produced against. Defaults to the product's current head. */
+    baseSha?: string | null;
   }): Promise<ApprovalRow> {
-    await this.db.insert(approvals).values(input).onConflictDoNothing({ target: approvals.dedupeKey });
+    const { baseSha: explicit, ...rest } = input;
+    const [product] = await this.db.select({ headSha: products.headSha }).from(products).where(eq(products.id, input.productId));
+    await this.db.insert(approvals).values({ ...rest, baseSha: explicit !== undefined ? explicit : (product?.headSha ?? null) }).onConflictDoNothing({ target: approvals.dedupeKey });
     const [row] = await this.db.select().from(approvals).where(eq(approvals.dedupeKey, input.dedupeKey));
     return row!;
   }
@@ -160,6 +164,11 @@ export class WorkflowStore {
    */
   async latestArtifacts(productId: string, runId: string, types: ArtifactType[]): Promise<Array<ArtifactRow & { runId: string | null }>> {
     if (types.length === 0) return [];
+    const staleRows = await this.db
+      .select({ taskId: approvals.taskId })
+      .from(approvals)
+      .where(and(eq(approvals.productId, productId), eq(approvals.status, "approved"), eq(approvals.revisionStatus, "stale")));
+    const staleTasks = new Set(staleRows.map((row) => row.taskId).filter((id): id is string => !!id));
     const rows = await this.db
       .select({ artifact: artifacts, runId: agentTasks.runId })
       .from(artifacts)
@@ -168,6 +177,7 @@ export class WorkflowStore {
       .orderBy(desc(artifacts.createdAt));
     const picked = new Map<ArtifactType, ArtifactRow & { runId: string | null }>();
     for (const { artifact, runId: rid } of rows) {
+      if (artifact.taskId && staleTasks.has(artifact.taskId) && rid !== runId) continue;
       const current = picked.get(artifact.type);
       const fromRun = rid === runId;
       if (!current || (fromRun && current.runId !== runId)) picked.set(artifact.type, { ...artifact, runId: rid });

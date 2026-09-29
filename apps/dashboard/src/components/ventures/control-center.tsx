@@ -95,7 +95,7 @@ export function ControlCenter({
           />
           <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
             {tab === "overview" && <OverviewTab product={product} metrics={metrics} spend={spend} usage={usage} onRecord={() => setRecordOpen(true)} />}
-            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} recordings={recordings} blueprint={product.blueprint ?? null} />}
+            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} recordings={recordings} blueprint={product.blueprint ?? null} revision={product.revision ?? null} revisionPolicy={product.revisionPolicy} hasRepo={!!product.repoUrl} headSha={product.headSha ?? null} headBranch={product.headBranch ?? null} staleApprovals={product.staleApprovals ?? []} healingPolicy={product.healingPolicy} />}
             {tab === "artifacts" && <ArtifactsTab artifacts={product.artifacts} recordings={recordings} />}
             {tab === "knowledge" && <KnowledgeTab product={product} onEdit={() => setEditOpen(true)} />}
             {tab === "memory" && <MemoryTab memories={memories} />}

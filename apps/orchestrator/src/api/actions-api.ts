@@ -17,6 +17,7 @@ import {
 } from "@vsos/shared";
 import { autonomyPolicies, changeLog, incidents, toolInvocations } from "@vsos/db";
 import { redact } from "../actions/guards.js";
+import { dispatchIncident } from "../heal/dispatch.js";
 import { DEFAULT_LIMITS, DEFAULT_MODE, RISK_CEILING } from "../actions/policy.js";
 import type { Container } from "../container.js";
 import { AppError, NotFoundError } from "../errors.js";
@@ -277,7 +278,16 @@ export function registerActionRoutes(app: FastifyInstance, c: Container) {
       })
       .parse(req.body);
     const res = await c.trail.upsertIncident({ ...body, source: "manual", fingerprint: `manual:${crypto.randomUUID()}` });
-    return reply.code(201).send(res);
+    const heal = await dispatchIncident({ db: c.db, runs: c.runs, events: c.events }, res.id).catch((err: unknown) => (c.log.warn({ err }, "heal dispatch failed"), null));
+    return reply.code(201).send({ ...res, heal });
+  });
+
+  /** "Heal now": an explicit CEO request starts a heal run (the fix itself still needs approval before it runs). */
+  app.post("/incidents/:id/heal", async (req) => {
+    const { id } = Id.parse(req.params);
+    const [row] = await c.db.select({ id: incidents.id }).from(incidents).where(eq(incidents.id, id));
+    if (!row) throw new NotFoundError("Incident", id);
+    return dispatchIncident({ db: c.db, runs: c.runs, events: c.events }, id, { force: true });
   });
 
   app.patch("/incidents/:id", async (req) => {

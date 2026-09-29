@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertOctagon, AlertTriangle, ArrowUpRight, Bug, CheckCircle2, CircleDot, EyeOff, Info, Pencil, Plus, RotateCcw, Siren, Stethoscope, Wrench, type LucideIcon } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowUpRight, Bug, CheckCircle2, CircleDot, EyeOff, Info, LifeBuoy, Pencil, Plus, RotateCcw, Siren, Stethoscope, Wrench, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { reportIncident, updateIncident } from "@/app/(studio)/governance/actions";
+import { healIncident, reportIncident, updateIncident } from "@/app/(studio)/governance/actions";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import { RelativeTime } from "../ui/domain";
@@ -155,11 +156,15 @@ function IncidentCard({ i, venture, fix, onEdit }: { i: IncidentRow; venture: st
             <span className="tabular">{t("governance:incident.occurrences", { count: i.occurrences })}</span>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={onEdit} className="h-10">
-          <Pencil className="h-3.5 w-3.5" aria-hidden />
-          {t("governance:incident.edit")}
-        </Button>
+        <div className="flex items-center gap-1">
+          {HEALABLE.includes(i.status) && <HealButton incidentId={i.id} />}
+          <Button variant="ghost" size="sm" onClick={onEdit} className="h-10">
+            <Pencil className="h-3.5 w-3.5" aria-hidden />
+            {t("governance:incident.edit")}
+          </Button>
+        </div>
       </div>
+      <HealStatus i={i} />
 
       {/* Pipeline stepper */}
       <div className="mt-4" aria-label={t("governance:incident.pipeline")}>
@@ -229,6 +234,56 @@ function IncidentCard({ i, venture, fix, onEdit }: { i: IncidentRow; venture: st
         </div>
       )}
     </li>
+  );
+}
+
+/** Incidents the Incident Responder can take on (a fix waiting for merge, resolved or ignored ones are not). */
+const HEALABLE: IncidentStatus[] = ["open", "regressed", "triaging"];
+
+type HealAttempt = { runId: string; at: string; outcome: string; fixSummary: string | null };
+
+function HealButton({ incidentId }: { incidentId: string }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, start] = useTransition();
+  const heal = () =>
+    start(async () => {
+      const res = await healIncident(incidentId);
+      if (!res.ok) return toast({ title: t("governance:heal.error"), body: res.error, tone: "critical" });
+      const state = res.data.state;
+      toast({
+        title: t(`governance:heal.result.${state === "started" || state === "asked" || state === "circuit_open" ? state : "skipped"}` as MessageKey),
+        body: state === "skipped" ? res.data.reason : undefined,
+        tone: state === "started" ? "good" : "warning",
+      });
+      router.refresh();
+    });
+  return (
+    <Button variant="secondary" size="sm" onClick={heal} disabled={busy} aria-busy={busy} className="h-10">
+      <LifeBuoy className={cn("h-3.5 w-3.5", busy && "animate-spin")} aria-hidden />
+      {t("governance:heal.now")}
+    </Button>
+  );
+}
+
+/** What auto-healing has done for this incident: attempts, the heal run, and the circuit breaker. */
+function HealStatus({ i }: { i: IncidentRow }) {
+  const { t } = useI18n();
+  const attempts = ((i.metadata as { healAttempts?: HealAttempt[] }).healAttempts ?? []).slice(-3);
+  if (!attempts.length && !i.runId) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface-2/40 px-2.5 py-1.5 text-[12px]">
+      <span className="inline-flex items-center gap-1.5 text-ink-2">
+        <LifeBuoy className="h-3.5 w-3.5" style={{ color: "var(--agent-sre)" }} aria-hidden />
+        {t("governance:heal.attempts", { count: attempts.length })}
+      </span>
+      {attempts.map((a) => (
+        <Link key={a.runId} href={`/runs/${a.runId}`} className="text-accent hover:underline">
+          {t(`governance:heal.outcome.${["in_progress", "merged", "cancelled", "failed"].includes(a.outcome) ? a.outcome : "other"}` as MessageKey)}
+        </Link>
+      ))}
+    </div>
   );
 }
 

@@ -105,6 +105,9 @@ export const products = pgTable("products", {
    * Null for ventures registered before conversational intake.
    */
   blueprint: jsonb("blueprint").$type<ProductBlueprint | null>(),
+  /** Tip of the branch last reported by GitHub. Approvals stay current only while they match this SHA. */
+  headBranch: text("head_branch"),
+  headSha: text("head_sha"),
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -147,6 +150,8 @@ export const workflowRuns = pgTable(
     goal: text("goal").notNull(),
     input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
     error: text("error"),
+    /** Diagnosis of the last failure (category, plain-language fix) and the automatic recovery scheduled for it. */
+    failure: jsonb("failure").$type<Record<string, unknown>>(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -213,9 +218,54 @@ export const approvals = pgTable(
     amountUsd: numeric("amount_usd", { precision: 12, scale: 2, mode: "number" }),
     decisionNote: text("decision_note"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Repository SHA this decision was made against. Null until the product has a known head. */
+    baseSha: text("base_sha"),
+    /** `stale` once the branch moved and this decision no longer covers the head. */
+    revisionStatus: text("revision_status").notNull().default("current"),
     createdAt: createdAt(),
   },
-  (t) => [index("approvals_status_idx").on(t.status, t.createdAt)],
+  (t) => [
+    index("approvals_status_idx").on(t.status, t.createdAt),
+    check("approvals_revision_status_chk", sql`${t.revisionStatus} in ('current', 'stale')`),
+  ],
+);
+
+/** One row per commit the studio has seen on a product branch, and what it did about it. */
+export const repoRevisions = pgTable(
+  "repo_revisions",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    repo: text("repo").notNull(),
+    branch: text("branch").notNull(),
+    commitSha: text("commit_sha").notNull(),
+    beforeSha: text("before_sha"),
+    source: text("source").notNull(),
+    event: text("event").notNull(),
+    changedPaths: jsonb("changed_paths").$type<string[]>().notNull().default([]),
+    commitMessage: text("commit_message"),
+    classification: text("classification").notNull(),
+    disposition: text("disposition").notNull().default("received"),
+    runId: uuid("run_id").references(() => workflowRuns.id, { onDelete: "set null" }),
+    approvalId: uuid("approval_id").references(() => approvals.id, { onDelete: "set null" }),
+    /** When a review run was started for this revision. Counts toward the venture's daily cap. */
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("repo_revisions_product_sha_branch_uq").on(t.productId, t.commitSha, t.branch),
+    index("repo_revisions_product_time_idx").on(t.productId, t.createdAt.desc()),
+    index("repo_revisions_product_disposition_idx").on(t.productId, t.disposition),
+    check("repo_revisions_source_chk", sql`${t.source} in ('studio', 'external')`),
+    check("repo_revisions_event_chk", sql`${t.event} in ('push', 'pull_request')`),
+    check("repo_revisions_classification_chk", sql`${t.classification} in ('covered', 'in_scope', 'contract_code', 'contract_product', 'blueprint')`),
+    check(
+      "repo_revisions_disposition_chk",
+      sql`${t.disposition} in ('received', 'working', 'none', 'pending_ack', 'pending_review', 'rerun_queued', 'escalated', 'deferred', 'superseded', 'acknowledged', 'declined')`,
+    ),
+  ],
 );
 
 /** Versioned agent outputs: research reports, PRDs, designs, architecture docs, PRs. */

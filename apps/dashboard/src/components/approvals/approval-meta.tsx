@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, CircleDollarSign, FileText, GitPullRequest, Palette, Rocket, Scale, Siren, Zap, type LucideIcon } from "lucide-react";
+import { Boxes, CircleDollarSign, FileText, GitCompareArrows, GitPullRequest, Palette, Rocket, Scale, Siren, Zap, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import type { Approval, ApprovalType, Task } from "@/lib/types";
@@ -19,6 +19,8 @@ export const TYPE_META: Record<ApprovalType, { icon: LucideIcon; tone: Tone; ord
   pull_request: { icon: GitPullRequest, tone: "accent", order: 5 },
   // A production release is a go / no-go on real users: surfaced right after money and side effects.
   release: { icon: Rocket, tone: "warning", order: 1.75 },
+  // What changed in the repository: read before the product decisions that follow from it.
+  analysis: { icon: GitCompareArrows, tone: "accent", order: 1.9 },
   other: { icon: Scale, tone: "neutral", order: 6 },
 };
 

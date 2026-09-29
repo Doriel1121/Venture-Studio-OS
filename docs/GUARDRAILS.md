@@ -139,8 +139,35 @@ Agent-written code is built and tested only inside throwaway containers, never o
 - Webhooks are **disabled until their secret is set**. Every request must carry a valid HMAC signature
   (GitHub `X-Hub-Signature-256`, Sentry `sentry-hook-signature`), compared in constant time.
 - Sentry errors become de-duplicated **incidents**, with emails, IPs, tokens and secrets scrubbed before storage.
-  A resolved incident that reappears is flagged **regressed**. Auto-healing, which will act on incidents under
-  the same guardrails, arrives in Phase 7.
+  A resolved incident that reappears is flagged **regressed**.
+
+## Auto-healing (Phase 7): product incidents
+
+New and regressed incidents go to the heal dispatcher (`src/heal/dispatch.ts`), per-venture policy `off` / `ask`
+(default) / `auto` (only at or above `minSeverity`, up to `dailyCap` per 24 h, `costLimitUsd` per heal).
+
+- The **Incident Responder** (`agents/sre`) reads the scrubbed stack trace and the files it names in full, and must
+  cite only code that exists (validated). Its fix is small (max 20 files), cannot touch CI workflows, env or lock files.
+- **The CEO approves the fix** before anything runs. Then, deterministically: the reproduction test runs **alone on
+  the current code and must fail** (a passing test "does not reproduce the bug" and is sent back); then test + fix +
+  the repo's checks must pass (QA loop); then a **draft** PR. No agent can merge (`allowedRoles: []`).
+- A merged heal PR marks the incident **resolved**; if the error comes back it is **regressed** and re-dispatched with
+  the failed attempts in context. **Circuit breaker:** after `maxAttempts` heals on one incident, auto-healing stops
+  and escalates to the CEO.
+
+## Self-healing (studio runs and models)
+
+- Every run failure is **diagnosed deterministically** (`src/health/diagnosis.ts`): retired model, quota, rate limit,
+  overload, network, bad key, truncation, invalid output, refusal, missing upstream. The diagnosis and fix are shown
+  on the run in plain language.
+- **Automatic retries only when waiting is the fix**: overload / rate limit / network back off 2 → 10 → 30 min; a
+  daily quota retries once after the reset. Decisions (retired model, bad key, missing approval) are never retried
+  blindly. A delayed retry never revives a cancelled run.
+- Gemini calls retry temporary errors and **fall back** to `GEMINI_FALLBACK_MODELS` when a model stays unavailable.
+- **Model health** (`src/health/model-health.ts`) probes every configured model at startup and every
+  `MODEL_HEALTH_INTERVAL_MIN`, finds a same-provider replacement that **just answered**, and offers a one-click switch.
+  Switches are runtime overrides in `system_settings` (never edits to `.env`), audited as events and resettable.
+  Automatic switching is **off by default** and, when on, only replaces models that cannot answer at all.
 
 ## Credentials
 

@@ -121,6 +121,11 @@ export interface ProposedAction {
   preApprovedByApprovalId?: string | null;
   /** Fold results of earlier actions in the same batch into this input (e.g. sandbox results → PR body). */
   enrich?: (input: any, previous: ActionOutcomeSummary[]) => unknown;
+  /**
+   * For sandbox checks: the outcome that counts as success. "fail" proves a reproduction test reproduces a bug;
+   * a real run that passes instead sends the work back. Defaults to "pass".
+   */
+  expect?: "pass" | "fail";
 }
 
 export interface ActionOutcomeSummary {

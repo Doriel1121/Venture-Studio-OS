@@ -1,5 +1,5 @@
 import { blueprintTaskLine } from "../blueprint.js";
-import { readUpstream } from "../contracts.js";
+import { readUpstream, revisionBriefLine } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { devActions } from "./actions.js";
 import { devMock } from "./mock.js";
@@ -53,6 +53,8 @@ function taskBrief(ctx: AgentContext): string {
     "Deliver COMPLETE file contents for every created/modified file and every test — no placeholders, no elisions. Include the verification commands, migration + rollback (if schema changes), env vars (secrets without defaults), rollout plan, follow-ups and a Conventional Commits pull request.",
   );
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
+  const revisionLine = revisionBriefLine(ctx, "dev");
+  if (revisionLine) lines.push(revisionLine);
   if (ctx.ceoFeedback.length) lines.push("The CEO rejected a previous PR for this stage: address every point in <ceo_feedback>.");
   if (ctx.previousAttempt) lines.push("Revise the change set in <previous_attempt>: fix every reviewer issue, keep the code that was already correct.");
   const blueprint = blueprintTaskLine("dev", ctx.blueprint);
@@ -119,7 +121,7 @@ export const agent: AgentDefinition<DevOutput> = {
   description:
     "Implements one CTO work item at a time as a complete, tested, reviewable change set (full file contents, tests mapped to acceptance criteria, migrations with rollback, config, rollout) packaged as a Conventional Commits pull request for CEO approval.",
   artifactType: "code_change",
-  dependsOn: ["cpo", "cdo", "cto"],
+  dependsOn: ["analyst", "cpo", "cdo", "cto"],
   requires: ["cto"],
   approval: { type: "pull_request", required: true },
   schema: DevOutputSchema,

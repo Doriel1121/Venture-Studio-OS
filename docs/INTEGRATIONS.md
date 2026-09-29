@@ -88,28 +88,54 @@ results come back through the webhook. The CTO and Critic read code.
    - **Contents:** Read and write (branches and commits)
    - **Pull requests:** Read and write
    - **Metadata:** Read (mandatory, selected automatically)
-   - **Commit statuses:** Read, and **Checks:** Read (so merge checks can see CI)
-   - Everything else: **No access**. In particular: Administration, Workflows, Secrets, Actions.
+   - **Commit statuses:** Read, and **Actions:** Read (so merge checks can see CI). Fine-grained tokens have no
+     "Checks" permission (GitHub reserves it for Apps), so the studio reads CI from Actions workflow runs and commit
+     statuses instead. If neither is readable, CI counts as "none" and merging stays refused.
+   - Everything else: **No access**. In particular: Administration, Workflows, Secrets.
 5. If the organization requires approval for fine-grained tokens, approve it under Org → Settings → Personal access tokens.
 
 **Where to put it:** Dashboard → Integrations → GitHub (per venture or studio-wide), or `GITHUB_TOKEN=github_pat_…` in `.env`.
 
 **Verify:** click **Test connection** on the Integrations page. It should report that the token authenticated.
 
-### Optional: webhook (PR merged, CI results)
+### Repository changes → new analysis
+
+When a product's repo moves outside the studio (someone pushes to a branch, or a PR gets new commits), the studio
+records the revision, deterministically classifies it (studio's own commit / in scope / code contract / product
+contract / blueprint conflict), marks the approvals it invalidates as stale, and then applies the venture's
+**auto-analysis policy** (venture → Pipeline tab):
+
+| Mode | What happens on a code or product change |
+| --- | --- |
+| `off` | Recorded and approvals reconciled; no agent runs. |
+| `ask` (default) | One "Review this change?" decision in the inbox, right away (even while other missions are paused). Nothing costs money until you approve. |
+| `auto` | A review run starts directly, up to the daily cap; past the cap it falls back to `ask`. While a mission is in flight it waits. |
+
+A review always starts with the **Product Analyst**: it reads the full compare diff, groups it into product-level
+changes with commit/file evidence, proposes exact edits to the profile's capabilities and known gaps, and judges every
+approved decision against the new code. When you approve the analysis, the profile edits are applied verbatim and
+logged in the audit trail (with the previous values for rollback). The review then continues with the CPO for product
+scope and the CTO + Dev for code, and they build on the analysis. Stages whose approved upstream work is missing
+(e.g. no approved PRD) are added automatically. Every review run has its own cost cap, and each stage output needs your
+approval. Several pushes are folded into one review of the newest commit.
+
+Changes are noticed three ways: the webhook below, a background watcher that polls every
+`REPO_WATCH_INTERVAL_SEC` (default 300, `0` disables), and opening the venture page (or its **Check now** button).
+
+### Optional: webhook (instant revisions, PR merged)
 
 1. Generate a secret, for example `openssl rand -hex 32`. Set `GITHUB_WEBHOOK_SECRET=<secret>`.
 2. Repo → **Settings → Webhooks → Add webhook**.
-   - **Payload URL:** `https://<your-orchestrator-host>/webhooks/github` (method `POST`). For local development, use a tunnel (e.g. `cloudflared`, `ngrok`) to port 4100.
+   - **Payload URL:** `https://<your-orchestrator-host>/webhooks/github` (method `POST`). For local development, use a tunnel (e.g. `cloudflared`, `ngrok`) to port 4100, or rely on the watcher.
    - **Content type:** `application/json`. **Secret:** the same secret.
-   - **Events:** "Let me select individual events" → **Pull requests** only.
+   - **Events:** "Let me select individual events" → **Pushes** and **Pull requests**.
 3. GitHub sends a ping. The delivery log should show HTTP 2xx.
 
 ### Recommended upgrade later: GitHub App
 
 A GitHub App gives short-lived installation tokens, per-repo installation, a bot identity and a built-in webhook.
 Grant the App the same permissions as the token above (Contents RW, Pull requests RW, Metadata R, Commit statuses R,
-Checks R) and subscribe it to **Pull request** events.
+Actions R), plus **Checks R**, which Apps can have, and subscribe it to **Push** and **Pull request** events.
 
 ### Tools
 

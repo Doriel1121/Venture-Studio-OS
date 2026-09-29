@@ -35,6 +35,8 @@ const WIDE: Layout = {
     dev: { x: 755, y: 190 },
     devops: { x: 925, y: 190 },
     cmo: { x: 160, y: 318 },
+    analyst: { x: 245, y: 62 },
+    sre: { x: 755, y: 318 },
     critic: { x: 500, y: 62 },
   },
   labels: { build: { x: 670, y: 212 }, growth: { x: 62, y: 318 }, review: { x: 585, y: 62 }, release: { x: 925, y: 124 } },
@@ -55,6 +57,8 @@ const TALL: Layout = {
     dev: { x: 100, y: 500 },
     devops: { x: 100, y: 610 },
     cmo: { x: 262, y: 122 },
+    analyst: { x: 262, y: 262 },
+    sre: { x: 262, y: 540 },
     critic: { x: 262, y: 420 },
   },
   labels: { build: { x: 30, y: 280 }, growth: { x: 262, y: 30 }, review: { x: 262, y: 355 }, release: { x: 215, y: 610 } },
@@ -67,7 +71,7 @@ const BUILD: Array<[AgentRole, AgentRole]> = [
   ["cto", "dev"],
   ["dev", "devops"],
 ];
-const REVIEWED: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
+const REVIEWED: AgentRole[] = ["analyst", "researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo", "sre"];
 
 export function PipelineDiagram({ active }: { active: Set<AgentRole> }) {
   return (
@@ -149,6 +153,12 @@ function Diagram({ layout, active }: { layout: Layout; active: Set<AgentRole> })
         {/* Growth loop */}
         <path d={growthOut} fill="none" stroke={AGENT_META.cmo.color} strokeWidth={2} strokeOpacity={0.8} strokeLinecap="round" />
         <path d={growthBack} fill="none" stroke={AGENT_META.cmo.color} strokeWidth={2} strokeOpacity={0.55} strokeDasharray="5 6" strokeLinecap="round" style={motionOk ? { animation: "dash-flow 2.6s linear infinite" } : undefined} />
+
+        {/* Revision reviews: the analyst hands repository changes to the product pipeline */}
+        <path d={line(n("analyst"), n("cpo"))} fill="none" stroke={AGENT_META.analyst.color} strokeWidth={2} strokeOpacity={active.has("analyst") ? 0.95 : 0.55} strokeDasharray="4 5" strokeLinecap="round" />
+
+        {/* Heal loop: production incidents → Incident Responder → a fix for DevOps to ship */}
+        <path d={line(n("sre"), n("devops"))} fill="none" stroke={AGENT_META.sre.color} strokeWidth={2} strokeOpacity={active.has("sre") ? 0.95 : 0.55} strokeDasharray="4 5" strokeLinecap="round" />
 
         {/* Build hand-offs */}
         {BUILD.map(([a, b]) => {

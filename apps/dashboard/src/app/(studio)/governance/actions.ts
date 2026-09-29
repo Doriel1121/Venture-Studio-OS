@@ -99,6 +99,11 @@ export async function reportIncident(input: { productId: string; title: string; 
   return wrap(() => orchestrator<{ id: string }>("/incidents", { method: "POST", json: { ...input, evidence: input.evidence?.trim() || null } }));
 }
 
+/** "Heal now": starts a heal run (the fix is approved by the CEO before anything runs). */
+export async function healIncident(id: string) {
+  return wrap(() => orchestrator<{ state: string; runId?: string; approvalId?: string; reason?: string }>(`/incidents/${encodeURIComponent(id)}/heal`, { method: "POST", json: {} }));
+}
+
 export async function updateIncident(id: string, patch: { status?: IncidentStatus; rootCause?: string; fixSummary?: string }) {
   return wrap(() => orchestrator<{ ok: true }>(`/incidents/${encodeURIComponent(id)}`, { method: "PATCH", json: patch }));
 }

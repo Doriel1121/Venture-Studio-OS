@@ -1,5 +1,5 @@
 import { blueprintTaskLine } from "../blueprint.js";
-import { readUpstream } from "../contracts.js";
+import { readUpstream, revisionBriefLine } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { mockDesignSpec } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -16,6 +16,8 @@ function taskBrief(ctx: AgentContext): string {
     `Produce the complete design specification for ${ctx.product.name}.`,
   ];
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
+  const revisionLine = revisionBriefLine(ctx, "cdo");
+  if (revisionLine) lines.push(revisionLine);
 
   if (prd) {
     const must = prd.requirements.filter((r) => r.priority === "must");
@@ -119,7 +121,7 @@ export const agent: AgentDefinition<DesignSpec> = {
   description:
     "Turns the PRD into an implementation-ready design specification: principles, information architecture, two-theme design tokens with verified WCAG contrast, fully specified components, screens with every state and exact copy, user flows with edge cases, data-visualization rules, and developer handoff notes.",
   artifactType: "design_spec",
-  dependsOn: ["researcher", "cpo"],
+  dependsOn: ["analyst", "researcher", "cpo"],
   requires: ["cpo"],
   approval: { type: "design", required: true },
   schema: DesignSpecSchema,

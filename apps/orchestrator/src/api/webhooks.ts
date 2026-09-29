@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { IncidentSeverity } from "@vsos/shared";
 import { products, toolInvocations } from "@vsos/db";
 import type { Container } from "../container.js";
+import { ingestRepoEvent, parseGithubRepoEvent } from "../repo/revisions.js";
+import { dispatchIncident, resolveIncidentByChange } from "../heal/dispatch.js";
 
 /** HMAC-SHA256 hex of the raw body, compared in constant time. */
 export function validSignature(secret: string, rawBody: string, provided: string | undefined, prefix = ""): boolean {
@@ -35,11 +37,15 @@ export async function registerWebhooks(app: FastifyInstance, c: Container) {
       }
       const event = req.headers["x-github-event"];
       const payload = JSON.parse(raw) as { action?: string; pull_request?: { number: number; merged: boolean; merge_commit_sha: string | null }; repository?: { full_name: string } };
+      const repoEvent = parseGithubRepoEvent(typeof event === "string" ? event : undefined, payload);
+      if (repoEvent) await ingestRepoEvent({ db: c.db, runs: c.runs, events: c.events }, repoEvent);
       if (event === "pull_request" && payload.action === "closed" && payload.pull_request && payload.repository) {
         const changes = await c.trail.findChangeByRefs({ repo: payload.repository.full_name, prNumber: payload.pull_request.number });
         for (const change of changes) {
           const merged = payload.pull_request.merged;
           await c.trail.updateChangeStatus(change.id, merged ? "merged" : "discarded", merged ? { mergeSha: payload.pull_request.merge_commit_sha } : { closedWithoutMerge: true });
+          // A merged heal PR resolves its incident; the incident reopens as regressed if the error comes back.
+          if (merged) await resolveIncidentByChange(c.db, c.events, change.id, payload.pull_request.merge_commit_sha);
           // A human merging the agent's PR is a positive signal for earned trust; closing it is neutral.
           if (merged && change.toolInvocationId) {
             await c.db
@@ -87,7 +93,9 @@ export async function registerWebhooks(app: FastifyInstance, c: Container) {
         evidence: JSON.stringify(event?.exception ?? issue?.metadata ?? {}, null, 1),
         metadata: { resource: req.headers["sentry-hook-resource"] ?? null, action: body.action ?? null },
       });
-      return reply.code(202).send(res);
+      // New incidents and regressions go to the heal dispatcher (policy: off / ask / auto, circuit breaker).
+      const heal = res.created || res.regressed ? await dispatchIncident({ db: c.db, runs: c.runs, events: c.events }, res.id).catch((err: unknown) => (c.log.warn({ err }, "heal dispatch failed"), null)) : null;
+      return reply.code(202).send({ ...res, heal });
     });
   });
 }

@@ -63,6 +63,8 @@ export async function loadUpstream(
   const upstream: AgentContext["upstream"] = {};
   for (const row of rows) {
     const role = typeToRole.get(row.type)!;
+    // A revision analysis describes one repository range: only the run that analysed it may build on it.
+    if (role === "analyst" && row.runId !== runId) continue;
     upstream[role] = {
       artifactId: row.id,
       role,
@@ -77,6 +79,15 @@ export async function loadUpstream(
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 1);
+
+function renderRevision(r: NonNullable<AgentContext["revision"]>): string {
+  const head = json({ branch: r.branch, fromSha: r.fromSha, toSha: r.toSha, truncated: r.truncated, approvals: r.approvals });
+  const commits = r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.message.split("\n")[0]}`).join("\n");
+  const files = r.files
+    .map((f) => `<file path="${f.path}" status="${f.status}" additions="${f.additions}" deletions="${f.deletions}"${f.patch === null ? ' patch="omitted"' : ""}>${f.patch ? `\n${f.patch}\n` : ""}</file>`)
+    .join("\n");
+  return `${head}\n\nCommits (oldest first):\n${commits || "(none)"}\n\n${files}`;
+}
 
 /**
  * Renders the volatile per-task context. Section order is fixed so prompts are stable and diffable;
@@ -119,6 +130,7 @@ ${json(ctx.blueprint)}`,
     add("upstream_artifacts", "None available yet. Work from the product profile and state your assumptions explicitly.");
   }
 
+  if (ctx.revision) add("revision", renderRevision(ctx.revision));
   if (ctx.workItem) add("work_item", json(ctx.workItem));
   if (ctx.codebase) add("codebase", renderCodebase(ctx.codebase));
 

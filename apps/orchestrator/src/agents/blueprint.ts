@@ -20,6 +20,10 @@ const DIRECTIVES: Record<AgentRole, string> = {
     "Ship only the approved solution in <blueprint>. Do not expand the release, the test plan, or the rollout beyond that scope and its technicalConstraints.",
   cmo:
     "Campaign messaging may describe only the approved problem, solution, audience, and business model in <blueprint>. Do not market a different product, segment, or commercial model. Claims must stay inside technicalConstraints.",
+  analyst:
+    "Judge the repository changes against <blueprint>: report scope that escapes it as tension or conflict in blueprintAlignment. Never propose capabilities as if the blueprint changed.",
+  sre:
+    "Fix only the defect behind the incident, inside the approved solution in <blueprint>. Do not add features or change scope while healing; meet technicalConstraints or stricter.",
   critic:
     "Fail the artifact when it widens, replaces, or contradicts any field in <blueprint>. Scope escape is a blocking issue.",
 };

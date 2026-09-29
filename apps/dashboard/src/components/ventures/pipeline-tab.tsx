@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import { GRAPH_PIPELINES, parseNode } from "@/lib/agents";
-import type { AgentEvent, AgentRole, ProductBlueprint, Run, RunDetail, Task } from "@/lib/types";
+import type { AgentEvent, AgentRole, ProductBlueprint, HealingPolicy, RepoRevision, RevisionPolicy, Run, RunDetail, StaleApproval, Task } from "@/lib/types";
 import type { Asset } from "../media/types";
 import { useLive } from "../live/live-provider";
 import { useShell } from "../shell/shell-context";
@@ -14,6 +14,10 @@ import { AgentAvatar, RelativeTime, StatusPill } from "../ui/domain";
 import { Button, EmptyState, cn } from "../ui/primitives";
 import { ApprovedBlueprint } from "../intake/blueprint-card";
 import { rise } from "./shared";
+import { RevisionBanner } from "./revision-banner";
+import { RevisionPolicyCard } from "./revision-policy";
+import { HealingPolicyCard } from "./healing-policy";
+import { RunFailureCard } from "../runs/run-failure";
 import { SwarmGallery } from "./swarm-gallery";
 
 type StageState = "done" | "active" | "awaiting" | "failed" | "cancelled" | "pending";
@@ -35,12 +39,26 @@ export function PipelineTab({
   details,
   recordings = null,
   blueprint = null,
+  revision = null,
+  revisionPolicy,
+  hasRepo = false,
+  headSha = null,
+  headBranch = null,
+  staleApprovals = [],
+  healingPolicy,
 }: {
   productId: string;
   runs: Run[];
   details: RunDetail[];
   recordings?: Asset[] | null;
   blueprint?: ProductBlueprint | null;
+  revision?: RepoRevision | null;
+  revisionPolicy?: RevisionPolicy;
+  hasRepo?: boolean;
+  headSha?: string | null;
+  headBranch?: string | null;
+  staleApprovals?: StaleApproval[];
+  healingPolicy?: HealingPolicy;
 }) {
   const { t } = useI18n();
   const { openLaunch } = useShell();
@@ -52,6 +70,9 @@ export function PipelineTab({
   if (runs.length === 0) {
     return (
       <div className="space-y-6">
+        <RevisionBanner revision={revision} runs={runs} stale={staleApprovals} />
+        {hasRepo && <RevisionPolicyCard productId={productId} policy={revisionPolicy} headSha={headSha} headBranch={headBranch} />}
+        {hasRepo && <HealingPolicyCard productId={productId} policy={healingPolicy} />}
         {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
         <EmptyState
         className="py-16"
@@ -71,6 +92,9 @@ export function PipelineTab({
 
   return (
     <div className="space-y-8">
+      <RevisionBanner revision={revision} runs={runs} stale={staleApprovals} />
+      {hasRepo && <RevisionPolicyCard productId={productId} policy={revisionPolicy} headSha={headSha} headBranch={headBranch} />}
+        {hasRepo && <HealingPolicyCard productId={productId} policy={healingPolicy} />}
       {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-ink-3">{t("ventures:pipeline.summary", { active: inFlight.length, total: runs.length })}</p>
@@ -215,11 +239,17 @@ function MissionCard({
             </li>
           ))}
         </ol>
-        {run.error && (
-          <p className="mt-4 flex items-start gap-2 rounded-xl border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 break-words">{run.error}</span>
-          </p>
+        {run.status === "failed" && run.failure ? (
+          <div className="mt-4">
+            <RunFailureCard run={run} compact />
+          </div>
+        ) : (
+          run.error && (
+            <p className="mt-4 flex items-start gap-2 rounded-xl border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">{run.error}</span>
+            </p>
+          )
         )}
       </div>
       <SwarmGallery artifacts={detail?.artifacts ?? []} recordings={(recordings ?? []).filter((asset) => asset.runId === run.id)} />

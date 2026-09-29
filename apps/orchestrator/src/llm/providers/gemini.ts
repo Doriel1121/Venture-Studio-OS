@@ -1,4 +1,4 @@
-import { ApiError, FinishReason, GoogleGenAI, type ThinkingConfig } from "@google/genai";
+import { ApiError, FinishReason, GoogleGenAI, ThinkingLevel, type ThinkingConfig } from "@google/genai";
 import { ModelRefusalError, StructuredOutputError } from "../../errors.js";
 import { sanitizeJsonSchema } from "../json-schema.js";
 import type { Effort, LlmProvider, ProviderStructuredResult, ProviderWebResearchResult, TokenUsage, WebResearchRequest, WebSource } from "../types.js";
@@ -11,7 +11,18 @@ const THINKING_BUDGET: Record<Effort, number> = {
   max: 24_576,
 };
 
-function thinkingConfig(effort: Effort): ThinkingConfig {
+const THINKING_LEVEL: Record<Effort, ThinkingLevel> = {
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+  xhigh: ThinkingLevel.HIGH,
+  max: ThinkingLevel.HIGH,
+};
+
+/** Gemini 3+ models take a thinking level; Gemini 2.x takes a token budget. The two cannot be combined. */
+export function thinkingConfig(model: string, effort: Effort): ThinkingConfig {
+  const generation = Number(/^gemini-(\d+)/.exec(model)?.[1] ?? 0);
+  if (generation >= 3) return { thinkingLevel: THINKING_LEVEL[effort], includeThoughts: false };
   return { thinkingBudget: THINKING_BUDGET[effort], includeThoughts: false };
 }
 
@@ -27,6 +38,54 @@ function usageFrom(meta: { promptTokenCount?: number; candidatesTokenCount?: num
   };
 }
 
+const RETRY_DELAYS_MS = [2_000, 6_000, 15_000, 30_000];
+const MAX_SERVER_DELAY_MS = 60_000;
+
+/**
+ * Temporary failures worth waiting out: overload (503 "high demand"), per-minute rate limits (429), 5xx, network.
+ * A daily quota (429 mentioning PerDay) does not recover by waiting, so it fails fast.
+ */
+export function retryDelayMs(err: unknown, attempt: number): number | null {
+  if (attempt >= RETRY_DELAYS_MS.length) return null;
+  const base = RETRY_DELAYS_MS[attempt]!;
+  if (err instanceof ApiError) {
+    if (err.status === 429) {
+      if (/PerDay|per day|daily/i.test(err.message)) return null;
+      const hinted = /retryDelay["']?\s*:\s*["']?(\d+(?:\.\d+)?)s/i.exec(err.message)?.[1];
+      return hinted ? Math.min(MAX_SERVER_DELAY_MS, Math.ceil(Number(hinted) * 1000) + 500) : base;
+    }
+    return [500, 502, 503, 504].includes(err.status) ? base : null;
+  }
+  const message = err instanceof Error ? `${err.name} ${err.message}` : "";
+  return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network/i.test(message) ? base : null;
+}
+
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  signal?: AbortSignal,
+  sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+  maxRetries = RETRY_DELAYS_MS.length,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const delay = signal?.aborted || attempt >= maxRetries ? null : retryDelayMs(err, attempt);
+      if (delay === null) throw err;
+      await sleep(delay + Math.floor(Math.random() * 500));
+    }
+  }
+}
+
+/**
+ * When a model stays unavailable after its retries (overloaded, out of quota, retired), the same request may go
+ * to the next model in the chain: each Gemini model has its own capacity and quota. Bad requests never fall back.
+ */
+export function shouldFallBack(err: unknown): boolean {
+  if (err instanceof ApiError) return err.status === 429 || err.status === 404 || err.status >= 500;
+  return retryDelayMs(err, 0) !== null;
+}
+
 function isSchemaRejection(err: unknown): boolean {
   if (!(err instanceof ApiError) || err.status !== 400) return false;
   return /schema|response_mime|json/i.test(err.message);
@@ -36,18 +95,51 @@ export class GeminiProvider implements LlmProvider {
   readonly name = "gemini" as const;
   private readonly ai: GoogleGenAI;
 
-  constructor(apiKey: string) {
+  constructor(
+    apiKey: string,
+    /** Tried in order when the requested model stays unavailable. */
+    private readonly fallbacks: string[] = [],
+  ) {
     this.ai = new GoogleGenAI({ apiKey });
+  }
+
+  /** Runs `call` on the requested model, then on each fallback while the failure is a capacity problem. */
+  private async withFallback<T>(model: string, signal: AbortSignal | undefined, call: (model: string) => Promise<T>): Promise<T> {
+    const chain = [model, ...this.fallbacks.filter((m) => m !== model)];
+    let last: unknown;
+    for (const [i, candidate] of chain.entries()) {
+      // Overloaded large requests can take minutes to fail: retry once, then hand over; the last model gets full retries.
+      const retries = i < chain.length - 1 ? 1 : undefined;
+      try {
+        return await withRetry(() => call(candidate), signal, undefined, retries);
+      } catch (err) {
+        last = err;
+        if (signal?.aborted || !shouldFallBack(err)) throw err;
+      }
+    }
+    throw last;
+  }
+
+  async probe(model: string): Promise<void> {
+    const response = await this.ai.models.generateContent({
+      model,
+      contents: 'Health check. Reply with {"ok":true}.',
+      config: { maxOutputTokens: 512, responseMimeType: "application/json", thinkingConfig: thinkingConfig(model, "low"), abortSignal: AbortSignal.timeout(45_000) },
+    });
+    if (!response.text) throw new StructuredOutputError(`Gemini ${model} returned an empty health-check response`);
   }
 
   async generateStructured(req: Parameters<LlmProvider["generateStructured"]>[0]): Promise<ProviderStructuredResult> {
     const schema = sanitizeJsonSchema(req.jsonSchema);
-    try {
-      return await this.complete(req, schema);
-    } catch (err) {
-      if (!isSchemaRejection(err)) throw err;
-      return this.complete(req, null);
-    }
+    return this.withFallback(req.model.model, req.signal, async (model) => {
+      const r = { ...req, model: { ...req.model, model } };
+      try {
+        return await this.complete(r, schema);
+      } catch (err) {
+        if (!isSchemaRejection(err)) throw err;
+        return this.complete(r, null);
+      }
+    });
   }
 
   private async complete(
@@ -65,7 +157,7 @@ export class GeminiProvider implements LlmProvider {
         maxOutputTokens: req.model.maxOutputTokens,
         responseMimeType: "application/json",
         ...(schema ? { responseJsonSchema: schema } : {}),
-        thinkingConfig: thinkingConfig(req.model.effort),
+        thinkingConfig: thinkingConfig(req.model.model, req.model.effort),
         abortSignal: req.signal,
       },
     });
@@ -87,17 +179,19 @@ export class GeminiProvider implements LlmProvider {
   }
 
   async webResearch(req: WebResearchRequest): Promise<ProviderWebResearchResult> {
-    const response = await this.ai.models.generateContent({
-      model: req.model.model,
-      contents: req.query,
-      config: {
-        systemInstruction: `${req.instructions}\n\nUse Google Search. Write a sourced dossier. Do not invent URLs.`,
-        maxOutputTokens: req.model.maxOutputTokens,
-        tools: [{ googleSearch: {} }],
-        thinkingConfig: thinkingConfig(req.model.effort),
-        abortSignal: req.signal,
-      },
-    });
+    const response = await this.withFallback(req.model.model, req.signal, (model) =>
+      this.ai.models.generateContent({
+        model,
+        contents: req.query,
+        config: {
+          systemInstruction: `${req.instructions}\n\nUse Google Search. Write a sourced dossier. Do not invent URLs.`,
+          maxOutputTokens: req.model.maxOutputTokens,
+          tools: [{ googleSearch: {} }],
+          thinkingConfig: thinkingConfig(model, req.model.effort),
+          abortSignal: req.signal,
+        },
+      }),
+    );
     const candidate = response.candidates?.[0];
     if (candidate?.finishReason === FinishReason.MAX_TOKENS) {
       throw new StructuredOutputError("Gemini web research was truncated");

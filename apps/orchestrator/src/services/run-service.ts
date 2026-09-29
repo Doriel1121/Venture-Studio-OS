@@ -9,6 +9,9 @@ import type { WorkflowQueue } from "../queue/queue.js";
 import type { BudgetService } from "./budget.js";
 import type { EventBus } from "./events.js";
 import type { ActionGateway } from "../actions/gateway.js";
+import { dispatchPendingRevisions } from "../repo/dispatch.js";
+import { releaseIncident, settleHealDecision } from "../heal/dispatch.js";
+import { settleRevisionDecision } from "../repo/revisions.js";
 
 export const CreateRunSchema = z.object({
   graph: z.enum(WORKFLOW_GRAPHS).default("build"),
@@ -20,6 +23,12 @@ export const CreateRunSchema = z.object({
   maxAttemptsPerStage: z.number().int().min(1).max(6).default(3),
   maxDevWorkItems: z.number().int().min(0).max(20).default(3),
   costLimitUsd: z.number().positive().max(1_000).optional(),
+  /** Set by the revision dispatcher: the repository range this run reviews. */
+  revision: z
+    .object({ branch: z.string().min(1).max(250), sha: z.string().regex(/^[0-9a-f]{7,40}$/), beforeSha: z.string().regex(/^[0-9a-f]{7,40}$/).nullable() })
+    .optional(),
+  /** Set by the heal dispatcher: the production incident this run fixes. */
+  incident: z.object({ id: z.string().uuid() }).optional(),
 });
 export type CreateRunInput = z.input<typeof CreateRunSchema>;
 
@@ -62,6 +71,8 @@ export class RunService {
       },
       costLimitUsd: input.costLimitUsd,
       blueprint: sealed.success ? sealed.data : null,
+      revision: input.revision ?? null,
+      incident: input.incident ?? null,
     };
     const id = crypto.randomUUID();
     const [run] = await this.db
@@ -83,6 +94,9 @@ export class RunService {
       .set({ status: "expired", decidedAt: new Date(), decisionNote: "Run cancelled" })
       .where(and(eq(approvals.runId, runId), eq(approvals.status, "pending")));
     await this.events.emit({ productId: run.productId, runId, type: "run.cancelled", message: "Run cancelled by CEO" });
+    await releaseIncident(this.db, run.input, "cancelled");
+    // Repository revisions deferred behind this mission can be reviewed now.
+    await dispatchPendingRevisions({ db: this.db, runs: this, events: this.events }, run.productId);
   }
 
   async retry(runId: string) {
@@ -118,6 +132,8 @@ export class RunService {
       message: `CEO ${input.decision} "${approval.title}"${input.note ? `: ${input.note}` : ""}`,
       data: { approvalId, type: approval.type },
     });
+    await settleRevisionDecision({ db: this.db, runs: this, events: this.events }, approval, input.decision);
+    await settleHealDecision({ db: this.db, runs: this, events: this.events }, approval, input.decision);
     if (!approval.runId) {
       // A standalone real-world action (not part of a mission): the gateway executes it now, re-checking the kill switch.
       if (approval.type === "action" && this.actions) await this.actions.executeApproved(approval.id);

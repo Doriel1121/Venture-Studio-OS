@@ -138,6 +138,8 @@ Last verified state: all green (build, 24/24 tests, 6/6 agent checks, dashboard 
 | 3 Orchestration | ✅ | 6 production agents + critic, LangGraph workflow, approvals, memory learning loop, budgets, queue, API, tests |
 | 4 Dashboard | ✅ | "Observatory" design, en/he/es with RTL, all pages, live updates, command palette |
 | 6 DevOps + QA | ✅ | DevOps & QA agent, Playwright E2E in the sandbox with recorded videos (assets), QA feedback loop (failing checks → Dev fix → CEO re-approval), release workflow, recordings in the dashboard |
+| 7 Auto-healing + self-healing | ✅ | Product incidents → heal dispatcher (off/ask/auto, severity threshold, daily cap, cost cap, circuit breaker) → **Incident Responder** (`agents/sre`, role `sre`, `MODEL_SRE`, on-demand) → CEO-approved fix → reproduction test must fail alone → test + fix + checks must pass → draft PR → merge resolves, recurrence = regressed. Studio self-healing: deterministic failure diagnosis on runs (`workflow_runs.failure`), automatic delayed retries for temporary failures (`RunRecovery`), Gemini retries + model fallback, model health checks with verified one-click switches (Settings → Model health). See GUARDRAILS.md. |
+| 6b Repo revisions | ✅ | Pushes/PR updates (webhook, `RepoWatcher` poll every `REPO_WATCH_INTERVAL_SEC`, venture page open) → deterministic classification → stale approvals flagged → per-venture auto-analysis policy (`off` / `ask` default / `auto` with daily cap + per-review cost cap) → one coalesced review run that starts with the **Product Analyst** (`agents/analyst/`, role `analyst`, `MODEL_ANALYST`, on-demand only: excluded from default missions; reads the compare diff, updates the profile's capabilities/gaps on CEO approval via `AgentDefinition.profilePatch` + change log) and continues with CPO / CTO + Dev (missing upstream stages added). Code: `apps/orchestrator/src/repo/`. Docs: INTEGRATIONS.md → "Repository changes → new analysis" |
 | 5 Action layer | ✅ | ActionGateway (10 guardrail checks), configurable autonomy with earned trust, kill switch, encrypted credential vault, audit trail / change log / incidents, GitHub draft PRs (live), Docker sandbox (live), mock-backed catalog for 7 future integrations, HMAC webhooks, Guardrails / Integrations / Audit trail pages. **Read [GUARDRAILS.md](GUARDRAILS.md) before touching anything under `actions/` or `integrations/`.** |
 
 ### What works (verified)
@@ -182,7 +184,7 @@ Committed on the owner's GitHub account; commit Phase 5 work before starting Pha
 - Generate `VAULT_KEY` (`pnpm --filter @vsos/orchestrator vault:keygen`) so credentials can be stored per venture.
 - Optional: configure the GitHub webhook (`GITHUB_WEBHOOK_SECRET`) so merged PRs count toward earned trust.
 
-### Next phases (see PLAN.md): 7 Auto-healing → 8 Business agents (CFO, CLO, PostHog) → 9 Media + retention.
+### Next phases (see PLAN.md): 8 Business agents (CFO, CLO, PostHog) → 9 Media + retention. (Phase 7 auto-healing is done; Sentry needs its webhook secret and a DSN in the product to feed it.)
 Every new integration: implement `execute` on its catalog tools (`apps/orchestrator/src/integrations/catalog/*`),
 keep guards/preflight/assessRisk strict, add a fake-HTTP integration test like `test/integration/actions.test.ts`.
 

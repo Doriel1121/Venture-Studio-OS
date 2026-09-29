@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { ACCENT_COOKIE, LOCALE_COOKIE, isAccent, isLocale } from "@/i18n/config";
 import { ApiError, orchestrator } from "@/lib/api";
-import type { AgentRole, Approval, MemoryKind, MemoryScope, Run, WorkflowGraph } from "@/lib/types";
+import type { AgentRole, Approval, HealingPolicy, MemoryKind, MemoryScope, ModelsOverview, RepoRevision, RevisionPolicy, Run, WorkflowGraph } from "@/lib/types";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -97,6 +97,31 @@ export async function createVenture(input: { slug: string; name: string; tagline
 
 export async function updateVenture(id: string, input: Record<string, unknown>) {
   return wrap(() => orchestrator<{ id: string }>(`/products/${id}`, { method: "PATCH", json: input }));
+}
+
+export async function setRevisionPolicy(id: string, input: Partial<RevisionPolicy>) {
+  return wrap(() => orchestrator<RevisionPolicy>(`/products/${id}/revision-policy`, { method: "PUT", json: input }));
+}
+
+export async function setHealingPolicy(id: string, input: Partial<HealingPolicy>) {
+  return wrap(() => orchestrator<HealingPolicy>(`/products/${id}/healing-policy`, { method: "PUT", json: input }));
+}
+
+export async function checkModels() {
+  return wrap(() => orchestrator<ModelsOverview["health"]>("/system/models/check", { method: "POST", json: {} }));
+}
+
+/** Switch one role to another model (verified by the orchestrator first), or back to .env with null. */
+export async function setModelOverride(slot: string, model: string | null) {
+  return wrap(() => orchestrator<{ slots: ModelsOverview["slots"] }>(`/system/models/${encodeURIComponent(slot)}`, { method: "PUT", json: { model } }));
+}
+
+export async function setModelPolicy(autoSwitch: boolean) {
+  return wrap(() => orchestrator<{ autoSwitch: boolean }>("/system/models-policy", { method: "PUT", json: { autoSwitch } }));
+}
+
+export async function syncRevisions(id: string) {
+  return wrap(() => orchestrator<{ revision: RepoRevision | null }>(`/products/${id}/revisions/sync`, { method: "POST", json: {} }));
 }
 
 export async function recordMetrics(id: string, input: { mrrUsd: number; activeUsers?: number; signups?: number; cacUsd?: number | null; ltvUsd?: number | null; churnRate?: number | null }) {

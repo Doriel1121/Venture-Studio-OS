@@ -15,6 +15,7 @@ import { useShell } from "../shell/shell-context";
 import { AgentAvatar, RelativeTime, ScoreRing, StatusPill } from "../ui/domain";
 import { Dialog, useToast } from "../ui/interactive";
 import { Button, EmptyState, Meter, Panel, cn } from "../ui/primitives";
+import { RunFailureCard } from "./run-failure";
 import { RunActivity } from "./run-activity";
 import { ACTIVE_RUN, DEFAULT_COST_CAP, formatDuration, stagesOf, type StageView } from "./run-model";
 import { ReviewTheater } from "./review-theater";
@@ -172,16 +173,22 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
           </div>
         </div>
 
-        {run.error && (
-          <div className="relative mt-6 flex items-start gap-3 rounded-2xl border border-critical/35 bg-critical/10 p-4" role="alert">
-            <OctagonAlert className="mt-0.5 h-4 w-4 shrink-0 text-critical-ink" aria-hidden />
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium text-critical-ink">{t("runs:detail.errorTitle")}</div>
-              <p className="mt-1 break-words font-mono text-[12.5px] leading-relaxed text-ink-2" dir="ltr">
-                {run.error}
-              </p>
-            </div>
+        {run.status === "failed" && run.failure ? (
+          <div className="relative mt-6">
+            <RunFailureCard run={run} />
           </div>
+        ) : (
+          run.error && (
+            <div className="relative mt-6 flex items-start gap-3 rounded-2xl border border-critical/35 bg-critical/10 p-4" role="alert">
+              <OctagonAlert className="mt-0.5 h-4 w-4 shrink-0 text-critical-ink" aria-hidden />
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-medium text-critical-ink">{t("runs:detail.errorTitle")}</div>
+                <p className="mt-1 break-words font-mono text-[12.5px] leading-relaxed text-ink-2" dir="ltr">
+                  {run.error}
+                </p>
+              </div>
+            </div>
+          )
         )}
       </motion.section>
 

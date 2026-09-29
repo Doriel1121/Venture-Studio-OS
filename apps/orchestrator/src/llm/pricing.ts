@@ -24,6 +24,10 @@ const DEFAULT_PRICES: Record<string, ModelPrice> = {
   // Gemini Developer API paid tier, prompts ≤ 200k. Grounding is $35 / 1,000 prompts after the free daily allowance.
   "gemini:gemini-2.5-pro": { inputPerMTok: 1.25, outputPerMTok: 10, cacheReadPerMTok: 0.125, webSearchPer1k: 35 },
   "gemini:gemini-2.5-flash": { inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03, webSearchPer1k: 35 },
+  // Gemini 3.x estimates (paid tier); the free tier bills nothing. Verify on ai.google.dev/pricing and override if they differ.
+  "gemini:gemini-3.1-pro-preview": { inputPerMTok: 2, outputPerMTok: 12, cacheReadPerMTok: 0.2, webSearchPer1k: 14 },
+  "gemini:gemini-3.8-flash": { inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, webSearchPer1k: 14 },
+  "gemini:gemini-3.7-flash": { inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, webSearchPer1k: 14 },
   "gemini:gemini-embedding-001": { inputPerMTok: 0.15, outputPerMTok: 0 },
   // Command A+ matches Command A's published $2.50 / $10 rate on third-party hosts; override with MODEL_PRICING_JSON if Cohere invoices differ.
   "cohere:command-a-plus-05-2026": { inputPerMTok: 2.5, outputPerMTok: 10 },

@@ -1,5 +1,5 @@
 import { blueprintTaskLine } from "../blueprint.js";
-import { readUpstream } from "../contracts.js";
+import { readUpstream, revisionBriefLine } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { mockPrd } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -17,6 +17,8 @@ function taskBrief(ctx: AgentContext): string {
     `Run goal: ${ctx.run.goal}`,
   ];
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
+  const revisionLine = revisionBriefLine(ctx, "cpo");
+  if (revisionLine) lines.push(revisionLine);
 
   if (research) {
     lines.push(
@@ -56,7 +58,7 @@ export const agent: AgentDefinition<PrdOutput> = {
   description:
     "Turns research into a decision-ready PRD: evidence-backed problem, goals and non-goals, positioning, metric hierarchy, MoSCoW + RICE-prioritised requirements with Given/When/Then criteria, stories, flows, NFRs, analytics plan, phased release, pricing hypothesis, risks and assumptions.",
   artifactType: "prd",
-  dependsOn: ["researcher"],
+  dependsOn: ["analyst", "researcher"],
   requires: [],
   approval: { type: "prd", required: true },
   schema: PrdSchema,

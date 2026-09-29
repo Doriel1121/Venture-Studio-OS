@@ -12,9 +12,9 @@ import type { AgentRole } from "@vsos/shared";
 import type { AgentContext, AnyAgentDefinition } from "../src/agents/types.js";
 import { STUDIO_OPERATING_PRINCIPLES } from "../src/agents/common.js";
 import { CONTRACTS } from "../src/agents/contracts.js";
-import { sampleContext, upstreamFrom } from "../src/agents/testing/sample-context.js";
+import { sampleContext, sampleIncident, sampleRevision, upstreamFrom } from "../src/agents/testing/sample-context.js";
 
-const ORDER: AgentRole[] = ["researcher", "cpo", "cdo", "cto", "dev", "devops", "cmo"];
+const ORDER: AgentRole[] = ["analyst", "researcher", "cpo", "cdo", "cto", "dev", "devops", "sre", "cmo"];
 const only = process.argv.slice(2) as AgentRole[];
 
 let failures = 0;
@@ -38,6 +38,8 @@ for (const role of ORDER) {
     workItem: role === "dev" ? (workItems[0] ?? null) : null,
     // DevOps verifies the change sets of this run (qa mode): feed it the Dev mock output as a run change set.
     devChanges: role === "devops" && upstream.dev ? [upstream.dev] : [],
+    revision: role === "analyst" ? sampleRevision() : null,
+    incident: role === "sre" ? sampleIncident() : null,
   };
 
   try {

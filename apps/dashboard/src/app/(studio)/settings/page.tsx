@@ -10,6 +10,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const [{ locale }, accent, health, agents] = await Promise.all([getI18n(), getAccent(), safe(api.health()), safe(api.agents())]);
-  return <SettingsView locale={locale} accent={accent} health={health} agents={agents} version={pkg.version} />;
+  const [{ locale }, accent, health, agents, models] = await Promise.all([getI18n(), getAccent(), safe(api.health()), safe(api.agents()), safe(api.systemModels())]);
+  return <SettingsView locale={locale} accent={accent} health={health} agents={agents} models={models} version={pkg.version} />;
 }

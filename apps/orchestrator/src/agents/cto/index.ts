@@ -1,6 +1,6 @@
 import { blueprintTaskLine } from "../blueprint.js";
 import { topoSort } from "../common.js";
-import { readUpstream } from "../contracts.js";
+import { readUpstream, revisionBriefLine } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { mockArchitecture } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -17,6 +17,8 @@ function taskBrief(ctx: AgentContext): string {
     `Run goal: ${ctx.run.goal}`,
   ];
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
+  const revisionLine = revisionBriefLine(ctx, "cto");
+  if (revisionLine) lines.push(revisionLine);
 
   if (prd) {
     const musts = prd.requirements.filter((r) => r.priority === "must").map((r) => r.id);
@@ -63,7 +65,7 @@ export const agent: AgentDefinition<ArchitectureOutput> = {
     "Turns the PRD and design into a production architecture (drivers, ADRs, components, data model, APIs, flows, security, " +
     "observability, capacity, reliability, cost, testing) and a dependency-ordered queue of PR-sized work items for the Dev agent.",
   artifactType: "architecture",
-  dependsOn: ["cpo", "cdo"],
+  dependsOn: ["analyst", "cpo", "cdo"],
   requires: ["cpo"],
   approval: { type: "architecture", required: true },
   schema: ArchitectureOutputSchema,

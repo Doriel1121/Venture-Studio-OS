@@ -79,6 +79,40 @@ export interface AgentContext {
   devChanges: UpstreamArtifact[];
   /** Real-world changes already made for this run (draft PRs, previews…) from the change log. */
   runChanges: Array<{ kind: string; title: string; status: string; refs: Record<string, unknown>; simulated: boolean }>;
+  /** Set for the Product Analyst in revision reviews: the repository range under analysis. */
+  revision?: RevisionContext | null;
+  /** Set for the Incident Responder in heal runs: the production incident to fix. */
+  incident?: IncidentContext | null;
+}
+
+/** A production incident as the Incident Responder sees it (evidence already scrubbed of secrets). */
+export interface IncidentContext {
+  id: string;
+  title: string;
+  severity: "low" | "medium" | "high" | "critical";
+  source: string;
+  status: string;
+  culprit: string | null;
+  evidence: string | null;
+  occurrences: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  externalUrl: string | null;
+  /** Earlier heal attempts for this incident (a regression means the last fix did not hold). */
+  previousAttempts: Array<{ runId: string; at: string; outcome: string; fixSummary: string | null }>;
+}
+
+/** A repository range the studio did not author, as the Product Analyst sees it. */
+export interface RevisionContext {
+  branch: string;
+  fromSha: string | null;
+  toSha: string;
+  commits: Array<{ sha: string; message: string }>;
+  files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null }>;
+  /** Patches were cut to fit the prompt budget (paths and counts are still complete). */
+  truncated: boolean;
+  /** Approved decisions on this venture, with whether the repository has already moved past them. */
+  approvals: Array<{ type: string; title: string; stale: boolean }>;
 }
 
 export interface Criterion {
@@ -152,6 +186,11 @@ export interface AgentDefinition<TOutput = unknown> {
    * `gateApprovalId` is the CEO approval of this artifact, when there was one.
    */
   actions?: (output: TOutput, ctx: AgentContext, meta: { gateApprovalId: string | null }) => ProposedAction[];
+  /**
+   * Deterministic edit to the product profile derived from the accepted output. Applied only after the CEO approved
+   * this exact artifact, and recorded in the change log with the previous values for rollback.
+   */
+  profilePatch?: (output: TOutput, profile: ProductProfile) => { patch: Partial<ProductProfile>; summary: string } | null;
   /** Realistic, schema-valid example used by the mock provider (tests and offline mode). */
   mock: (ctx: AgentContext) => TOutput;
 }

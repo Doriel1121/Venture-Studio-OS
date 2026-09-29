@@ -1,7 +1,7 @@
 // Domain vocabulary shared by the database, the orchestrator and the dashboard.
 // The database enums are generated from these arrays, so they are the single source of truth.
 
-export const AGENT_ROLES = ["researcher", "cpo", "cdo", "cto", "dev", "cmo", "critic", "devops"] as const;
+export const AGENT_ROLES = ["researcher", "cpo", "cdo", "cto", "dev", "cmo", "critic", "devops", "analyst", "sre"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
 export const PRODUCT_STATUSES = ["idea", "validating", "building", "launched", "scaling", "paused", "archived"] as const;
@@ -23,7 +23,7 @@ export const TASK_STATUSES = [
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 /** `action` = a real-world side effect (open a PR, deploy, charge…) awaiting the CEO. */
-export const APPROVAL_TYPES = ["prd", "design", "architecture", "budget", "pull_request", "escalation", "action", "release", "other"] as const;
+export const APPROVAL_TYPES = ["prd", "design", "architecture", "budget", "pull_request", "escalation", "action", "release", "other", "analysis"] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
 export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "expired"] as const;
@@ -48,6 +48,8 @@ export const ARTIFACT_TYPES = [
   "pull_request",
   "campaign",
   "release_plan",
+  "revision_analysis",
+  "incident_fix",
 ] as const;
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 

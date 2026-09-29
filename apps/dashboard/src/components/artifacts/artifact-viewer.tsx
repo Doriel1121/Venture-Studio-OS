@@ -25,6 +25,8 @@ const ROLE_OF: Record<ArtifactType, AgentRole> = {
   pull_request: "dev",
   campaign: "cmo",
   release_plan: "devops",
+  revision_analysis: "analyst",
+  incident_fix: "sre",
 };
 
 const slug = (s: string, i: number) =>

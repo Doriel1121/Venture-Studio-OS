@@ -14,6 +14,16 @@ export interface RunInput {
   costLimitUsd?: number;
   /** Snapshot of the approved blueprint at queue time. Missing on runs created before intake. */
   blueprint?: ProductBlueprint | null;
+  /** Repository range under review (revision reviews only). The analyst reads its diff. */
+  revision?: RunRevision | null;
+  /** Incident this run heals (heal runs only). The Incident Responder reads it. */
+  incident?: { id: string } | null;
+}
+
+export interface RunRevision {
+  branch: string;
+  sha: string;
+  beforeSha: string | null;
 }
 
 export class RunLockedError extends AppError {
@@ -63,6 +73,12 @@ export class WorkflowEngine {
 
   /** Re-runs from the last checkpoint (after a failure or a budget top-up). */
   async retry(runId: string): Promise<void> {
+    const run = await this.store.getRun(runId);
+    // A delayed automatic retry must not revive a run the CEO cancelled, or one that already recovered.
+    if (run.status !== "failed" && run.status !== "paused") {
+      this.log.info({ runId, status: run.status }, "retry ignored: run is not failed or paused");
+      return;
+    }
     await this.store.updateRun(runId, { status: "running", error: null });
     await this.execute(runId, null);
   }
@@ -130,17 +146,18 @@ export class WorkflowEngine {
     });
   }
 
-  async markFailed(runId: string, err: unknown): Promise<void> {
+  async markFailed(runId: string, err: unknown, failure?: { title?: string; nextRetryAt?: string | null; category?: string }): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     const run = await this.store.getRun(runId);
-    await this.store.updateRun(runId, { status: "failed", error: message, finishedAt: new Date() });
+    await this.store.updateRun(runId, { status: "failed", error: message, finishedAt: new Date(), ...(failure ? { failure: failure as Record<string, unknown> } : {}) });
+    const retrying = failure?.nextRetryAt ? ` Retrying automatically at ${new Date(failure.nextRetryAt).toISOString().slice(11, 16)} UTC.` : "";
     await this.events.emit({
       productId: run.productId,
       runId,
       type: "run.failed",
-      message: `Run failed at ${run.currentNode ?? "start"}: ${message}`,
-      data: { code: err instanceof AppError ? err.code : "internal_error", node: run.currentNode },
+      message: failure?.title ? `Run failed at ${run.currentNode ?? "start"}: ${failure.title}.${retrying}` : `Run failed at ${run.currentNode ?? "start"}: ${message}`,
+      data: { code: err instanceof AppError ? err.code : "internal_error", node: run.currentNode, category: failure?.category ?? null, nextRetryAt: failure?.nextRetryAt ?? null },
     });
-    this.log.error({ err, runId }, "run failed");
+    this.log.error({ err, runId, category: failure?.category }, "run failed");
   }
 }
