@@ -220,7 +220,7 @@ export function KillBanner({ state }: { state: KillSwitchState }) {
   const { t, f } = useI18n();
   if (!state.engaged) return null;
   return (
-    <div role="alert" className="sticky top-2 z-30 overflow-hidden rounded-2xl border border-critical/50 bg-[color-mix(in_oklab,var(--critical)_22%,var(--surface-1))] px-4 py-3 shadow-[0_18px_50px_-20px_var(--critical)] backdrop-blur-xl sm:px-5">
+    <div role="alert" className="sticky top-2 z-30 overflow-hidden rounded-2xl border border-critical/50 bg-[color-mix(in_oklab,var(--critical)_22%,var(--surface-1))] px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
       <div
         className="pointer-events-none absolute inset-0 opacity-40"
         style={{ background: "repeating-linear-gradient(135deg, color-mix(in oklab, var(--critical) 28%, transparent) 0 10px, transparent 10px 22px)" }}

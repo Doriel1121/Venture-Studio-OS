@@ -218,7 +218,7 @@ function WorkItem({ task, active, onClick, threshold }: { task: Task; active: bo
         aria-pressed={active}
         className={cn(
           "flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[12px] transition-colors",
-          active ? "bg-accent-soft text-ink-1" : "text-ink-2 hover:bg-white/[0.04]",
+          active ? "bg-accent-soft text-ink-1" : "text-ink-2 hover:bg-ink-1/[0.04]",
         )}
       >
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATE_COLOR[state] }} aria-hidden />

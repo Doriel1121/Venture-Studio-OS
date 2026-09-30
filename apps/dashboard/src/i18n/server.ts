@@ -19,7 +19,7 @@ export const getLocale = cache(async (): Promise<Locale> => {
 
 export const getAccent = cache(async (): Promise<Accent> => {
   const v = (await cookies()).get(ACCENT_COOKIE)?.value;
-  return isAccent(v) ? v : "aurora";
+  return isAccent(v) ? v : "system";
 });
 
 /** Server-component i18n: `const { t, f } = await getI18n()`. */

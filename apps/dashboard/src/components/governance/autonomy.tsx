@@ -92,7 +92,7 @@ export function AutonomyPanel({ data, productId, ventures }: { data: AutonomyRes
         <div className="divide-y divide-line">
           {groups.map(([integration, tools]) => (
             <div key={integration}>
-              <div className="flex items-center gap-2 bg-white/[0.015] px-5 py-2 text-[12px] font-medium text-ink-2 sm:px-6">
+              <div className="flex items-center gap-2 bg-ink-1/[0.015] px-5 py-2 text-[12px] font-medium text-ink-2 sm:px-6">
                 <Wrench className="h-3.5 w-3.5 text-ink-4" aria-hidden />
                 <span className="capitalize">{integration}</span>
                 <span className="text-ink-4">· {t("governance:tools.count", { count: tools.length })}</span>

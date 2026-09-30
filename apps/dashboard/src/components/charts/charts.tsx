@@ -121,7 +121,7 @@ export function AreaChart({
       )}
       {h && hover !== null && (
         <div
-          className="pointer-events-none absolute z-10 rounded-xl border border-line-strong bg-surface-2/95 px-3 py-2 text-[12px] shadow-xl backdrop-blur"
+          className="pointer-events-none absolute z-10 rounded-xl border border-line-strong bg-surface-1 px-3 py-2 text-[12px] shadow-[var(--shadow-pop)]"
           style={{ left: Math.min(Math.max(x(hover) - 60, 0), width - 130), top: 0 }}
         >
           <div className="text-ink-3">{formatX(h.x)}</div>
@@ -214,7 +214,7 @@ export function StackedColumns({
         )}
         {hover !== null && data[hover] && (
           <div
-            className="pointer-events-none absolute z-10 min-w-40 rounded-xl border border-line-strong bg-surface-2/95 px-3 py-2 text-[12px] shadow-xl backdrop-blur"
+            className="pointer-events-none absolute z-10 min-w-40 rounded-xl border border-line-strong bg-surface-1 px-3 py-2 text-[12px] shadow-[var(--shadow-pop)]"
             style={{ left: Math.min(Math.max(pad.left + band * hover - 70, 0), width - 170), top: 0 }}
           >
             <div className="mb-1 text-ink-3">{formatX(data[hover].x)}</div>

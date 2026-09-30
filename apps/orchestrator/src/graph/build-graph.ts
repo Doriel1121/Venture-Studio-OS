@@ -5,6 +5,7 @@ import { approvals, changeLog, incidents, products, repoRevisions, type Database
 import { loadProductSnapshot, loadUpstream } from "../agents/context.js";
 import { loadGithubSnapshot } from "../repo/github-snapshot.js";
 import { loadRevisionDiff } from "../repo/github-diff.js";
+import { isGroundingRedirect, resolveGroundingUrls } from "../llm/grounding.js";
 import { CODE_BOUND_APPROVALS } from "../repo/revisions.js";
 import type { RunInput } from "./engine.js";
 import type { CriticVerdict } from "../agents/critic.js";
@@ -288,6 +289,14 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     const task = await store.getTask(s.taskId!);
     const ctx = await buildContext(s, def, task);
     const attr = attribution(s, role, task.id);
+
+    // Research cached before grounding links were resolved: resolve once, so citations can match real URLs.
+    const cachedResearch = task.input.research as AgentContext["research"] | undefined;
+    if (cachedResearch?.sources.some((s) => isGroundingRedirect(s.url))) {
+      const research = { ...cachedResearch, sources: await resolveGroundingUrls(cachedResearch.sources, deps.fetchImpl ?? fetch) };
+      await store.updateTask(task.id, { input: { ...task.input, research } });
+      ctx.research = research;
+    }
 
     // Live evidence is gathered once per task and reused across attempts (cost control).
     if (def.webResearch && !task.input.research) {

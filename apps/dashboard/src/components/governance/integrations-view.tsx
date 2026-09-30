@@ -74,11 +74,6 @@ export function IntegrationsView({ data, productId, ventures, killSwitch }: { da
       {/* Mode + vault */}
       <motion.div {...rise(1)} className="grid gap-4 lg:grid-cols-2">
         <section className={cn("panel relative overflow-hidden p-5 sm:p-6", !live && "ring-glow")}>
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ background: `radial-gradient(70% 120% at 0% 0%, color-mix(in oklab, ${live ? "var(--good)" : "var(--accent-2)"} 14%, transparent), transparent 70%)` }}
-            aria-hidden
-          />
           <div className="relative flex items-start gap-4">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-line-strong bg-surface-2">
               {live ? <Radio className="h-5 w-5 text-good-ink" aria-hidden /> : <FlaskConical className="h-5 w-5 text-accent-2" aria-hidden />}
@@ -216,7 +211,7 @@ function IntegrationCard({
   return (
     <section className="panel flex h-full flex-col overflow-hidden">
       <div className="flex items-start gap-4 p-5 sm:p-6">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-line-strong bg-[linear-gradient(145deg,var(--surface-3),var(--surface-inset))] font-display text-[18px] font-semibold text-ink-1">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface-2 font-display text-[18px] font-semibold text-ink-1">
           {i.name.slice(0, 1)}
         </span>
         <div className="min-w-0 flex-1">
@@ -423,7 +418,7 @@ function IntegrationCard({
 function Expander({ open, onToggle, icon: Icon, label, count, children }: { open: boolean; onToggle: () => void; icon: LucideIcon; label: string; count: number; children: ReactNode }) {
   return (
     <div className="border-b border-line last:border-b-0">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 px-5 py-2.5 text-start text-[12.5px] text-ink-2 hover:bg-white/[0.02] hover:text-ink-1 sm:px-6">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 px-5 py-2.5 text-start text-[12.5px] text-ink-2 hover:bg-ink-1/[0.02] hover:text-ink-1 sm:px-6">
         <Icon className="h-3.5 w-3.5 text-ink-4" aria-hidden />
         <span className="flex-1">{label}</span>
         <span className="rounded-full bg-surface-3 px-1.5 text-[10.5px] text-ink-2 tabular">{count}</span>

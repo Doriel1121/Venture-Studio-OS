@@ -12,7 +12,7 @@ export const palette = defineMessages({
     footerSelect: "select",
     footerClose: "close",
     switchLanguage: "Switch language to {language}",
-    switchAccent: "Accent: {accent}",
+    switchAccent: "Appearance: {accent}",
     openVenture: "Open {name}",
   },
   he: {
@@ -25,7 +25,7 @@ export const palette = defineMessages({
     footerSelect: "בחירה",
     footerClose: "סגירה",
     switchLanguage: "החלפת שפה ל{language}",
-    switchAccent: "גוון: {accent}",
+    switchAccent: "מראה: {accent}",
     openVenture: "פתיחת {name}",
   },
   es: {
@@ -38,7 +38,7 @@ export const palette = defineMessages({
     footerSelect: "seleccionar",
     footerClose: "cerrar",
     switchLanguage: "Cambiar idioma a {language}",
-    switchAccent: "Acento: {accent}",
+    switchAccent: "Apariencia: {accent}",
     openVenture: "Abrir {name}",
   },
 });

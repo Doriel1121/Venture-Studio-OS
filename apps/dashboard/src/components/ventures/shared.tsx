@@ -53,7 +53,7 @@ export function LifecycleLadder({ status, className, showLabels }: { status: Pro
         {LIFECYCLE.map((s, i) => (
           <span
             key={s}
-            className={cn("h-1 flex-1 rounded-full transition-colors", off ? "bg-surface-3" : i < idx ? "bg-accent/55" : i === idx ? "bg-accent" : "bg-surface-3")}
+            className={cn("h-1 flex-1 rounded-full transition-colors", off ? "bg-surface-3" : i < idx ? "bg-accent/55" : i === idx ? "bg-lime" : "bg-surface-3")}
             style={i === idx && !off ? { boxShadow: "0 0 12px -2px var(--accent)" } : undefined}
           />
         ))}
@@ -75,14 +75,12 @@ export function LifecycleLadder({ status, className, showLabels }: { status: Pro
 export function Monogram({ name, size = 40, className }: { name: string; size?: number; className?: string }) {
   return (
     <span
-      className={cn("relative grid shrink-0 place-items-center font-display font-semibold text-accent-ink", className)}
+      className={cn("relative grid shrink-0 place-items-center bg-lime font-display font-semibold text-accent-ink", className)}
       style={{
         width: size,
         height: size,
         borderRadius: size * 0.32,
         fontSize: size * 0.42,
-        background: "linear-gradient(135deg, var(--accent), var(--accent-2))",
-        boxShadow: "0 12px 40px -14px var(--accent), inset 0 1px 0 rgba(255,255,255,0.35)",
       }}
       aria-hidden
     >

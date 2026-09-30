@@ -44,7 +44,7 @@ export const DecisionBar = forwardRef<
   };
 
   return (
-    <div className="sticky bottom-0 z-20 border-t border-line-strong bg-[color-mix(in_oklab,var(--surface-1)_90%,transparent)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur-xl sm:px-6">
+    <div className="sticky bottom-0 z-20 border-t border-line-strong bg-surface-1 px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 sm:px-6">
       <div className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-surface-1/80 to-transparent" aria-hidden />
       <label className="sr-only" htmlFor="approval-note">{t("approvals:decision.noteLabel")}</label>
       <textarea
@@ -78,7 +78,7 @@ export const DecisionBar = forwardRef<
             key={k}
             type="button"
             onClick={() => insert(k)}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line bg-white/[0.02] px-2.5 text-[11.5px] text-ink-2 transition-colors hover:border-accent-line hover:bg-accent-soft hover:text-ink-1"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line bg-ink-1/[0.02] px-2.5 text-[11.5px] text-ink-2 transition-colors hover:border-accent-line hover:bg-accent-soft hover:text-ink-1"
           >
             <Plus className="h-3 w-3 text-ink-4" aria-hidden />
             {t(k)}

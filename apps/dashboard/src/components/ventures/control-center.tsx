@@ -134,20 +134,7 @@ function Hero({ product, runs, onRecord, onEdit }: { product: ProductDetail; run
   const category = product.profile.category;
 
   return (
-    <motion.section {...rise(0)} className="panel ring-glow relative overflow-hidden">
-      {/* atmosphere: soft accent bloom + hairline grid, masked toward the edges */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
-        <div className="absolute -top-40 start-[-10%] h-80 w-[60%] rounded-full opacity-50 blur-3xl" style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--accent) 45%, transparent), transparent)" }} />
-        <div className="absolute -bottom-40 end-[-10%] h-72 w-[50%] rounded-full opacity-30 blur-3xl" style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--accent-2) 45%, transparent), transparent)" }} />
-        <div
-          className="absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage: "linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)",
-            backgroundSize: "36px 36px",
-            maskImage: "radial-gradient(ellipse 70% 90% at 30% 0%, black, transparent)",
-          }}
-        />
-      </div>
+    <motion.section {...rise(0)} className="panel relative overflow-hidden rounded-[28px]">
 
       <div className="relative p-5 sm:p-8">
         <Link href="/ventures" className="mb-5 inline-flex items-center gap-1.5 text-[12.5px] text-ink-3 hover:text-ink-1">
@@ -160,7 +147,7 @@ function Hero({ product, runs, onRecord, onEdit }: { product: ProductDetail; run
             <Monogram name={product.name} size={64} className="hidden sm:grid" />
             <div className="min-w-0">
               <div className="eyebrow mb-2">{t("ventures:hero.eyebrow")}</div>
-              <h1 className="font-display text-[36px] font-medium leading-[1.02] tracking-tight text-ink-1 sm:text-[52px]">{product.name}</h1>
+              <h1 className="font-display text-[36px] font-semibold leading-[1.02] tracking-[-0.035em] text-ink-1 sm:text-[52px]">{product.name}</h1>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <VentureStatus status={product.status} />
                 {category && <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11.5px] text-ink-2">{category}</span>}
@@ -178,7 +165,7 @@ function Hero({ product, runs, onRecord, onEdit }: { product: ProductDetail; run
                   </a>
                 )}
               </div>
-              {product.tagline && <p dir="auto" className="mt-4 max-w-2xl font-serif text-[20px] italic leading-snug text-ink-2 sm:text-[24px]">“{product.tagline}”</p>}
+              {product.tagline && <p dir="auto" className="mt-4 max-w-2xl font-display text-[19px] font-medium leading-snug tracking-[-0.015em] text-ink-2 sm:text-[22px]">{product.tagline}</p>}
               {product.description && <p className="mt-3 line-clamp-3 max-w-2xl text-[13.5px] leading-relaxed text-ink-3">{product.description}</p>}
             </div>
           </div>

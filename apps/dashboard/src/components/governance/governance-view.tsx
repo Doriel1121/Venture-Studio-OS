@@ -49,7 +49,6 @@ export function GovernanceView({ data, productId, ventures }: { data: AutonomyRe
           const Icon = meta.icon;
           return (
             <div key={m} className="panel relative overflow-hidden p-4 sm:p-5">
-              <div className="pointer-events-none absolute -end-10 -top-10 h-32 w-32 rounded-full opacity-[0.12] blur-2xl" style={{ background: meta.color }} aria-hidden />
               <div className="relative flex items-center gap-2 text-[12px] text-ink-3">
                 <Icon className="h-4 w-4" style={{ color: meta.color }} aria-hidden />
                 {t(`governance:mode.${m}` as MessageKey)}

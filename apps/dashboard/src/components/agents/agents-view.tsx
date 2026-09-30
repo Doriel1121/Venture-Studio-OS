@@ -68,7 +68,7 @@ export function AgentsView({ agents, stats }: { agents: AgentInfo[]; stats: Agen
           action={
             <div className="hidden flex-wrap items-center gap-4 text-[11.5px] text-ink-3 md:flex">
               <span className="flex items-center gap-1.5">
-                <span className="h-[2px] w-5 rounded-full" style={{ background: `linear-gradient(90deg, ${AGENT_META.researcher.color}, ${AGENT_META.cpo.color})` }} />
+                <span className="h-[2px] w-5 rounded-full" style={{ background: AGENT_META.researcher.color }} />
                 {t("agents:pipeline.legendFlow")}
               </span>
               <span className="flex items-center gap-1.5">

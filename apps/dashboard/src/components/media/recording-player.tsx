@@ -18,8 +18,8 @@ const OUTCOME: Record<Outcome, { icon: LucideIcon; cls: string }> = {
   failed: { icon: XCircle, cls: "border-critical/30 bg-critical/10 text-critical-ink" },
   timedOut: { icon: Timer, cls: "border-critical/30 bg-critical/10 text-critical-ink" },
   flaky: { icon: TriangleAlert, cls: "border-warning/30 bg-warning/10 text-warning" },
-  skipped: { icon: MinusCircle, cls: "border-line-strong bg-white/[0.03] text-ink-3" },
-  unknown: { icon: CircleDashed, cls: "border-line-strong bg-white/[0.03] text-ink-2" },
+  skipped: { icon: MinusCircle, cls: "border-line-strong bg-ink-1/[0.03] text-ink-3" },
+  unknown: { icon: CircleDashed, cls: "border-line-strong bg-ink-1/[0.03] text-ink-2" },
 };
 
 /** Normalizes Playwright's result vocabulary (passed / failed / timedOut / skipped / interrupted / flaky). */
@@ -100,11 +100,6 @@ export function RecordingPlayer({ asset, index = 0, showMission }: { asset: Asse
     >
       {/* Cinema frame */}
       <div className="relative aspect-video w-full overflow-hidden bg-[#05060a]" dir="ltr">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-70"
-          style={{ background: "radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 60%)" }}
-          aria-hidden
-        />
         {broken ? (
           <div className="absolute inset-0 grid place-items-center p-4 text-center">
             <div>
@@ -130,13 +125,13 @@ export function RecordingPlayer({ asset, index = 0, showMission }: { asset: Asse
         )}
         {/* Corner tags stay out of the controls' way */}
         <div className={cn("pointer-events-none absolute start-3 top-3 flex items-center gap-1.5 transition-opacity duration-300", playing && "opacity-0")}>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-white/85 backdrop-blur">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-white/85">
             <span className={cn("h-1.5 w-1.5 rounded-full", isFailure(outcome) ? "bg-[var(--critical)]" : "bg-[var(--good)]")} aria-hidden />
             E2E
           </span>
         </div>
         {duration !== null && (
-          <span className={cn("pointer-events-none absolute end-3 top-3 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[10.5px] tabular text-white/85 backdrop-blur transition-opacity duration-300", playing && "opacity-0")}>
+          <span className={cn("pointer-events-none absolute end-3 top-3 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[10.5px] tabular text-white/85 transition-opacity duration-300", playing && "opacity-0")}>
             {fmt.clock(duration)}
           </span>
         )}
@@ -212,7 +207,7 @@ function Meta({ label, children }: { label: ReactNode; children: ReactNode }) {
 }
 
 function IconLink({ href, label, children, download, internal }: { href: string; label: string; children: ReactNode; download?: string; internal?: boolean }) {
-  const cls = "grid h-10 w-10 place-items-center rounded-full text-ink-3 transition-colors hover:bg-white/5 hover:text-ink-1 focus-visible:text-ink-1";
+  const cls = "grid h-10 w-10 place-items-center rounded-full text-ink-3 transition-colors hover:bg-ink-1/5 hover:text-ink-1 focus-visible:text-ink-1";
   if (internal) {
     return (
       <Link href={href} className={cls} aria-label={label} title={label}>

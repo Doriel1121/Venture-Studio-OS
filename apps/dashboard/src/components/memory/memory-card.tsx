@@ -26,7 +26,7 @@ export function KindChip({ kind, className }: { kind: MemoryKind; className?: st
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium",
-        mistake ? "border-serious/35 bg-serious/10 text-ink-1" : "border-line-strong bg-white/[0.03] text-ink-1",
+        mistake ? "border-serious/35 bg-serious/10 text-ink-1" : "border-line-strong bg-ink-1/[0.03] text-ink-1",
         className,
       )}
       title={t(`memory:kindHint.${kind}` as MessageKey)}
@@ -92,7 +92,7 @@ export function MemoryCard({ m, ventureName, index }: { m: Memory; ventureName?:
       {typeof m.similarity === "number" && (
         <div className="mt-3 flex items-center gap-2">
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-accent-soft">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(0, Math.min(1, m.similarity)) * 100}%` }} />
+            <div className="h-full rounded-full bg-lime" style={{ width: `${Math.max(0, Math.min(1, m.similarity)) * 100}%` }} />
           </div>
           <span className="shrink-0 text-[11.5px] font-medium text-ink-1 tabular">{t("memory:card.match", { pct: f.percent(m.similarity) })}</span>
         </div>

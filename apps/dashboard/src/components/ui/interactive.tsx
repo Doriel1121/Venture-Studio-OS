@@ -50,32 +50,32 @@ export function Dialog({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-          <motion.div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+          <motion.div className="absolute inset-0 bg-[var(--scrim)]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
           <motion.div
             ref={ref}
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
-            className={cn("panel ring-glow relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none sm:rounded-[var(--radius-panel)]", widths[size])}
-            initial={{ opacity: 0, y: 30, scale: 0.98 }}
+            className={cn("panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none shadow-[var(--shadow-pop)] sm:rounded-[28px]", widths[size])}
+            initial={{ opacity: 0, y: 40, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            transition={{ type: "spring", damping: 28, stiffness: 320 }}
+            exit={{ opacity: 0, y: 24, scale: 0.97 }}
+            transition={{ type: "spring", damping: 26, stiffness: 300 }}
           >
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-line-strong sm:hidden" aria-hidden />
             {(title || description) && (
               <div className="flex items-start justify-between gap-4 px-6 pt-5">
                 <div>
-                  {title && <h2 id={titleId} className="font-display text-lg font-medium text-ink-1">{title}</h2>}
+                  {title && <h2 id={titleId} className="font-display text-[20px] font-semibold tracking-[-0.02em] text-ink-1">{title}</h2>}
                   {description && <p className="mt-1 text-[13.5px] leading-relaxed text-ink-3">{description}</p>}
                 </div>
-                <button onClick={onClose} className="rounded-full p-1.5 text-ink-3 hover:bg-white/5 hover:text-ink-1" aria-label="Close">
+                <button onClick={onClose} className="rounded-full bg-surface-2 p-2 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink-1" aria-label="Close">
                   <X className="h-4 w-4" />
                 </button>
               </div>
             )}
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-            {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-inset/50 px-6 py-4">{footer}</div>}
+            {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
           </motion.div>
         </div>
       )}
@@ -99,7 +99,7 @@ export function Tabs<T extends string>({
 }) {
   const id = useId();
   return (
-    <div role="tablist" className={cn("relative flex gap-1 overflow-x-auto border-b border-line", className)}>
+    <div role="tablist" className={cn("relative flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1", className)}>
       {items.map((it) => {
         const active = it.value === value;
         return (
@@ -108,11 +108,11 @@ export function Tabs<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(it.value)}
-            className={cn("relative flex shrink-0 items-center gap-2 px-3.5 pb-3 pt-1 text-[13.5px] transition-colors", active ? "text-ink-1" : "text-ink-3 hover:text-ink-2")}
+            className={cn("relative flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors", active ? "text-ink-1" : "text-ink-3 hover:text-ink-1")}
           >
-            {it.label}
-            {it.count !== undefined && <span className="rounded-full bg-surface-3 px-1.5 text-[10.5px] text-ink-2 tabular">{it.count}</span>}
-            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-accent" transition={{ type: "spring", damping: 30, stiffness: 400 }} />}
+            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-full bg-surface-1 shadow-[var(--shadow-sm)] ring-1 ring-line" transition={{ type: "spring", damping: 28, stiffness: 380 }} />}
+            <span className="relative">{it.label}</span>
+            {it.count !== undefined && <span className={cn("relative rounded-full px-1.5 text-[10.5px] tabular", active ? "bg-lime text-accent-ink" : "bg-surface-3 text-ink-2")}>{it.count}</span>}
           </button>
         );
       })}
@@ -123,14 +123,14 @@ export function Tabs<T extends string>({
 export function Segmented<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }>; className?: string }) {
   const id = useId();
   return (
-    <div className={cn("inline-flex rounded-full border border-line bg-surface-inset p-1", className)}>
+    <div className={cn("inline-flex rounded-full bg-surface-2 p-1", className)}>
       {items.map((it) => (
         <button
           key={it.value}
           onClick={() => onChange(it.value)}
           className={cn("relative rounded-full px-3 py-1 text-[12.5px] transition-colors", it.value === value ? "text-ink-1" : "text-ink-3 hover:text-ink-2")}
         >
-          {it.value === value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-full bg-surface-3 shadow-[inset_0_0_0_1px_var(--line-strong)]" transition={{ type: "spring", damping: 30, stiffness: 400 }} />}
+          {it.value === value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-full bg-surface-1 shadow-[var(--shadow-sm)] ring-1 ring-line" transition={{ type: "spring", damping: 28, stiffness: 380 }} />}
           <span className="relative">{it.label}</span>
         </button>
       ))}
@@ -141,7 +141,7 @@ export function Segmented<T extends string>({ value, onChange, items, className 
 // ─── Form fields ─────────────────────────────────────────────────────────────
 
 const FIELD =
-  "w-full rounded-xl border border-line-strong bg-surface-inset px-3.5 text-[14px] text-ink-1 placeholder:text-ink-4 transition-colors focus:border-accent-line focus:outline-none focus:ring-4 focus:ring-accent-soft";
+  "w-full rounded-[14px] border border-transparent bg-surface-2 px-3.5 text-[14px] text-ink-1 placeholder:text-ink-4 transition-[background-color,border-color,box-shadow] duration-200 hover:bg-surface-3/70 focus:border-accent-line focus:bg-surface-1 focus:outline-none focus:ring-4 focus:ring-accent-soft";
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -164,8 +164,8 @@ export function Select({ className, ...p }: ComponentProps<"select">) {
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode }) {
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="flex items-center gap-3 text-[13.5px] text-ink-2">
-      <span className={cn("relative h-5 w-9 rounded-full transition-colors", checked ? "bg-accent" : "bg-surface-3")}>
-        <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all", checked ? "start-[18px]" : "start-0.5")} />
+      <span className={cn("relative h-6 w-10 rounded-full transition-colors duration-300", checked ? "bg-lime" : "bg-surface-3")}>
+        <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)]", checked ? "start-[18px]" : "start-0.5")} />
       </span>
       {label}
     </button>
@@ -205,7 +205,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               initial={{ opacity: 0, y: 16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, x: 40 }}
-              className="panel pointer-events-auto flex w-full max-w-sm items-start gap-3 px-4 py-3.5"
+              className="panel pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-[20px] px-4 py-3.5 shadow-[var(--shadow-pop)]"
             >
               <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: tones[t.tone ?? "default"] }} />
               <div className="min-w-0 flex-1">

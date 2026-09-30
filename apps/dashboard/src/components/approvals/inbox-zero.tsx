@@ -29,11 +29,6 @@ export function InboxZero({ decidedCount }: { decidedCount: number }) {
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       className="panel ring-glow relative overflow-hidden px-6 py-12 text-center sm:py-16"
     >
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-2/3"
-        style={{ background: "radial-gradient(50% 60% at 50% 30%, color-mix(in oklab, var(--accent) 14%, transparent), transparent 70%)" }}
-        aria-hidden
-      />
       <svg viewBox="-180 -80 360 160" className="relative mx-auto h-auto w-full max-w-[440px]" aria-hidden style={{ direction: "ltr" }}>
         <defs>
           <radialGradient id="iz-core" cx="35%" cy="30%" r="80%">
@@ -80,7 +75,7 @@ export function InboxZero({ decidedCount }: { decidedCount: number }) {
       <div className="relative mt-6">
         <div className="eyebrow">{t("approvals:zero.eyebrow")}</div>
         <h2 className="mt-2 font-display text-[28px] font-medium tracking-tight text-ink-1 sm:text-[34px]">
-          <span className="font-serif font-normal italic text-gradient">{t("approvals:zero.title")}</span>
+          <span className="text-gradient">{t("approvals:zero.title")}</span>
         </h2>
         <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-ink-2">{t("approvals:zero.body")}</p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">

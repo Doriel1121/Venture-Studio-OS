@@ -146,11 +146,6 @@ export function ArtifactViewer({ artifact, versions, recordings = null }: { arti
 
       {/* ─── Header ─── */}
       <motion.header {...rise(1)} className="panel ring-glow relative overflow-hidden p-5 sm:p-7">
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-48 opacity-70"
-          style={{ background: `radial-gradient(55% 100% at 12% 0%, color-mix(in oklab, ${color} 20%, transparent), transparent 70%)` }}
-          aria-hidden
-        />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <AgentAvatar role={role} size={52} className="hidden sm:inline-grid" />

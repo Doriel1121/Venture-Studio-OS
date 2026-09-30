@@ -32,7 +32,7 @@ export function Drawer({ open, onClose, title, header, children, footer }: { ope
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50">
-          <motion.div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+          <motion.div className="absolute inset-0 bg-[var(--scrim)]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
           <motion.div
             ref={ref}
             tabIndex={-1}
@@ -53,7 +53,7 @@ export function Drawer({ open, onClose, title, header, children, footer }: { ope
                 </h2>
                 {header}
               </div>
-              <button onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-white/5 hover:text-ink-1" aria-label={t("action.close")}>
+              <button onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink-1/5 hover:text-ink-1" aria-label={t("action.close")}>
                 <X className="h-4 w-4" />
               </button>
             </div>

@@ -180,7 +180,7 @@ function RunRow({ run, ventureName }: { run: Run; ventureName: string }) {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-[14.5px] font-medium leading-snug text-ink-1 group-hover:text-white">{run.goal}</div>
+          <div className="line-clamp-2 text-[14.5px] font-medium leading-snug text-ink-1 group-hover:text-accent">{run.goal}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
             <span className="font-medium text-ink-2">{ventureName}</span>
             <span aria-hidden>·</span>

@@ -27,7 +27,6 @@ export function ActionRiskPanel({ approval }: { approval: Approval }) {
 
   return (
     <section className="panel relative overflow-hidden p-5 sm:p-6">
-      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(70% 120% at 100% 0%, color-mix(in oklab, var(--warning) 10%, transparent), transparent 70%)" }} aria-hidden />
       <div className="relative">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="eyebrow flex items-center gap-1.5">

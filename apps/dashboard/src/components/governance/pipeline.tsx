@@ -64,7 +64,7 @@ export function DecisionPipeline() {
               transition={{ delay: 0.04 * i, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
               className={cn(
                 "relative flex flex-col rounded-2xl border p-4",
-                you ? "border-warning/40 bg-warning/[0.07] shadow-[0_14px_40px_-24px_var(--warning)]" : "border-line bg-surface-inset/50",
+                you ? "border-warning/40 bg-warning/[0.07] ring-1 ring-warning/30" : "border-line bg-surface-inset/50",
               )}
             >
               <div className="flex items-center gap-3">

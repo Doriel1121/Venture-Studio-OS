@@ -36,7 +36,7 @@ export function BlueprintFields({ values }: { values: BlueprintValues }) {
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
-        <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${(done / BLUEPRINT_FIELDS.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-lime transition-all duration-500" style={{ width: `${(done / BLUEPRINT_FIELDS.length) * 100}%` }} />
       </div>
       <ul className="space-y-2">
         {BLUEPRINT_FIELDS.map((field) => {

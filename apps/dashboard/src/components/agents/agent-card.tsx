@@ -83,8 +83,7 @@ function Shell({ role, highlighted, children, className }: { role: AgentRole; hi
       className={cn("panel relative scroll-mt-24 overflow-hidden transition-shadow duration-500", className)}
       style={highlighted ? { boxShadow: `0 0 0 1px ${color}, 0 30px 80px -40px ${color}` } : undefined}
     >
-      <div className="pointer-events-none absolute -top-28 start-[-60px] h-72 w-72 rounded-full opacity-[0.22] blur-3xl" style={{ background: color }} aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)` }} aria-hidden />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `color-mix(in oklab, ${color} 60%, transparent)` }} aria-hidden />
       <div className="relative p-5 sm:p-6">{children}</div>
     </article>
   );

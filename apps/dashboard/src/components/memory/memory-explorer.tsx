@@ -138,7 +138,7 @@ export function MemoryExplorer({
           />
         </div>
         <div className="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 md:flex">
-          <span className="grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-surface-2 text-accent shadow-[0_0_40px_-8px_var(--accent)]">
+          <span className="grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-surface-2 text-accent">
             <BrainCircuit className="h-5 w-5" aria-hidden />
           </span>
         </div>
@@ -315,10 +315,9 @@ function ScopeHalf({
       className={cn(
         "group relative flex flex-col justify-start overflow-hidden p-5 text-start transition-colors sm:p-7",
         divider && "border-t border-line md:border-s md:border-t-0",
-        active ? "bg-accent-soft" : "hover:bg-white/[0.02]",
+        active ? "bg-accent-soft" : "hover:bg-ink-1/[0.02]",
       )}
     >
-      <div className="pointer-events-none absolute -top-24 start-1/4 h-56 w-56 rounded-full opacity-[0.14] blur-3xl" style={{ background: glow }} aria-hidden />
       <div className={cn("relative flex items-start gap-4", divider ? "md:ps-6" : "md:pe-6")}>
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-line-strong bg-surface-2 text-accent">{icon}</span>
         <div className="min-w-0 flex-1">

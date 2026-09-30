@@ -48,7 +48,6 @@ export function ReleaseReadiness({ data, recordings }: { data: Record<string, un
     <div className="space-y-6">
       {(decision || criteria.length > 0) && (
         <motion.section {...rise(0)} className="panel relative overflow-hidden p-5 sm:p-6">
-          <div className="pointer-events-none absolute -top-24 start-[-40px] h-60 w-60 rounded-full opacity-20 blur-3xl" style={{ background: color }} aria-hidden />
           <div className="relative grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-8">
             <div>
               <div className="eyebrow mb-3">{t("runs:release.eyebrow")}</div>

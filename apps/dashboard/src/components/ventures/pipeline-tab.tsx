@@ -201,7 +201,7 @@ function MissionCard({
             <div className="text-[11px] text-ink-3">{t("ventures:pipeline.spend")}</div>
             <div className="num text-[15px] font-semibold text-ink-1">{detail ? f.usd(detail.spentUsd) : "—"}</div>
           </div>
-          <Link href={`/runs/${run.id}`} className="ms-auto inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] text-ink-2 hover:bg-white/5 hover:text-ink-1 sm:ms-0 sm:h-8">
+          <Link href={`/runs/${run.id}`} className="ms-auto inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] text-ink-2 hover:bg-ink-1/5 hover:text-ink-1 sm:ms-0 sm:h-8">
             {t("ventures:pipeline.open")}
             <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
           </Link>

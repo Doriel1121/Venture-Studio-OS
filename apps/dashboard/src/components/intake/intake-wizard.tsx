@@ -88,7 +88,7 @@ export function IntakeWizard() {
         <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
           {messages.map((message) => (
             <div key={message.id} className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}>
-              <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed", message.role === "user" ? "bg-accent text-accent-ink" : "border border-line bg-surface-2 text-ink-1")}>
+              <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed", message.role === "user" ? "bg-lime text-accent-ink" : "border border-line bg-surface-2 text-ink-1")}>
                 <p className="mb-1 text-[10.5px] uppercase tracking-wide opacity-70">{message.role === "user" ? t("intake:you") : t("intake:agent")}</p>
                 {message.content || "…"}
               </div>

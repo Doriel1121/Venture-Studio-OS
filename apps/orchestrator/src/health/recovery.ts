@@ -44,12 +44,14 @@ export class RunRecovery {
     const run = await this.store.getRun(runId);
     const previous = (run.failure as RunFailure | null) ?? null;
     const diagnosis = diagnoseFailure(err);
-    const plan = recoveryPlan(diagnosis, previous?.autoRetries ?? 0);
+    // Retries are budgeted per kind of failure: an overload retry must not use up the retry after a quota reset.
+    const used = previous?.category === diagnosis.category ? previous.autoRetries : 0;
+    const plan = recoveryPlan(diagnosis, used);
     const failure: RunFailure = {
       ...diagnosis,
       failedAt: new Date().toISOString(),
       node: run.currentNode,
-      autoRetries: (previous?.autoRetries ?? 0) + (plan.retry ? 1 : 0),
+      autoRetries: used + (plan.retry ? 1 : 0),
       maxAutoRetries: plan.max,
       nextRetryAt: plan.at?.toISOString() ?? null,
     };

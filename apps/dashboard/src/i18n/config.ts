@@ -14,7 +14,8 @@ export const LOCALE_META: Record<Locale, { label: string; native: string; intl: 
 export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);
 export const dirOf = (l: Locale): "ltr" | "rtl" => (RTL_LOCALES.includes(l) ? "rtl" : "ltr");
 
-export const ACCENTS = ["aurora", "ember", "glacier", "verdant", "mono"] as const;
+/** Appearance preference (kept under the historical "accent" name): follow the OS, or pin light/dark. */
+export const ACCENTS = ["system", "light", "dark"] as const;
 export type Accent = (typeof ACCENTS)[number];
 export const ACCENT_COOKIE = "vsos-accent";
 export const isAccent = (v: unknown): v is Accent => typeof v === "string" && (ACCENTS as readonly string[]).includes(v);

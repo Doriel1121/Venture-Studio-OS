@@ -118,9 +118,14 @@ describe("run self-healing", () => {
     expect(row!.status).toBe("failed");
     expect(row!.failure).toMatchObject({ category: "overloaded", nextRetryAt: expect.any(String) });
 
+    // A different kind of failure gets its own retry budget (an overload retry must not use up the quota-reset retry).
+    const quota = await c.recovery.handleFailure(run.id, new ApiError({ status: 429, message: "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit: 20" }));
+    expect(quota).toMatchObject({ category: "quota_daily", autoRetries: 1, maxAutoRetries: 1, nextRetryAt: expect.any(String) });
+    expect(queue.delayed.length).toBe(before + 2);
+
     const retired = await c.recovery.handleFailure(run.id, new ApiError({ status: 404, message: "models/gemini-2.5-pro is no longer available to new users" }));
     expect(retired).toMatchObject({ category: "model_retired", nextRetryAt: null });
-    expect(queue.delayed.length).toBe(before + 1);
+    expect(queue.delayed.length).toBe(before + 2);
 
     // A delayed retry that fires after the CEO cancelled must not revive the run.
     await c.db.update(workflowRuns).set({ status: "cancelled" }).where(eq(workflowRuns.id, run.id));

@@ -22,11 +22,6 @@ export function CriticCard({ review, task, agent }: { review: Review; task: Task
 
   return (
     <section className="panel overflow-hidden">
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70"
-        style={{ background: `radial-gradient(60% 100% at 0% 0%, color-mix(in oklab, ${review.passed ? "var(--good)" : "var(--critical)"} 14%, transparent), transparent 70%)` }}
-        aria-hidden
-      />
       <div className="relative space-y-5 p-5 sm:p-6">
         <div className="flex items-center gap-4">
           <ScoreRing score={review.weightedScore} threshold={threshold} size={76} />

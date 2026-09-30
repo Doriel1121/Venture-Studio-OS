@@ -1,63 +1,157 @@
 @import "tailwindcss";
 
 /* ───────────────────────────────────────────────────────────────────────────
-   Observatory — design tokens
-   Dark-first. Surfaces are deep ink with a faint blue cast; hairlines separate,
-   light never shouts. The accent is themable (data-accent on <html>).
-   Agent colors are the validated dark categorical palette (CVD-safe on surface-1).
+   Fluid — design tokens
+   Soft neutral canvas, floating rounded surfaces, one lime signal.
+   Appearance follows the OS by default (data-accent="system"), or is pinned
+   with data-accent="light" | "dark". No gradients, glows or glass.
+
+   Lime has two jobs: --lime is the FILL (buttons, active states, dots) and always
+   carries dark ink on top; --accent is the legible TEXT/ICON tone of the same hue
+   (deep olive-lime on light, the lime itself on dark).
    ─────────────────────────────────────────────────────────────────────────── */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --bg: #05060a;
-  --surface-1: #0d0f15;
-  --surface-2: #12151d;
-  --surface-3: #191d28;
-  --surface-inset: #090b10;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.13);
-  --ink-1: #f3f4f7;
-  --ink-2: #a8adbd;
-  --ink-3: #7d8396;
-  --ink-4: #545a6b;
+  --bg: #f2f3f0;
+  --surface-1: #ffffff;
+  --surface-2: #f4f5f2;
+  --surface-3: #e9ebe6;
+  --surface-inset: #f7f8f5;
+  --line: rgba(22, 26, 18, 0.07);
+  --line-strong: rgba(22, 26, 18, 0.13);
+  --ink-1: #16181b;
+  --ink-2: #4a4f56;
+  --ink-3: #737982;
+  --ink-4: #a4a9b0;
 
-  /* Accent theme (default: aurora) */
-  --accent: #8b93ff;
-  --accent-2: #4fd1c5;
-  --accent-ink: #0b0c14;
-  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
-  --accent-line: color-mix(in oklab, var(--accent) 38%, transparent);
+  --lime: #c5f23a;
+  --lime-strong: #b3e21f;
+  --accent: #4d7d0c;
+  --accent-2: #0d8a80;
+  --accent-ink: #152005;
 
-  /* Status — reserved, always paired with icon + label */
-  --good: #0ca30c;
-  --good-ink: #3fd26b;
-  --warning: #fab219;
-  --serious: #ec835a;
-  --critical: #d03b3b;
-  --critical-ink: #ff7b7b;
+  --good: #179a4b;
+  --good-ink: #10803d;
+  --warning: #c07a00;
+  --warning-ink: #9a6200;
+  --serious: #d4622e;
+  --critical: #d93a3a;
+  --critical-ink: #c02b2b;
 
-  /* Agent identity (categorical, fixed order — never cycled) */
-  --agent-researcher: #3987e5;
-  --agent-cpo: #d95926;
-  --agent-cdo: #199e70;
-  --agent-cto: #c98500;
-  --agent-dev: #d55181;
-  --agent-cmo: #008300;
-  --agent-critic: #9085e9;
-  --agent-devops: #e66767;
-  --agent-analyst: #1aa3b8;
-  --agent-sre: #b39d2c;
+  /* Agent identity (categorical, fixed order — never cycled). Tuned for white. */
+  --agent-researcher: #2f74d0;
+  --agent-cpo: #d25421;
+  --agent-cdo: #15885f;
+  --agent-cto: #b07400;
+  --agent-dev: #c8467a;
+  --agent-cmo: #238a23;
+  --agent-critic: #7466e0;
+  --agent-devops: #d65252;
+  --agent-analyst: #148a9c;
+  --agent-sre: #8f7d1e;
 
-  --radius-panel: 20px;
-  --shadow-panel: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset, 0 20px 60px -30px rgba(0, 0, 0, 0.8);
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 16, 0.05);
+  --shadow-panel: 0 1px 2px rgba(20, 24, 16, 0.04), 0 8px 28px -14px rgba(20, 24, 16, 0.12);
+  --shadow-lift: 0 2px 4px rgba(20, 24, 16, 0.04), 0 18px 44px -18px rgba(20, 24, 16, 0.22);
+  --shadow-pop: 0 4px 10px rgba(20, 24, 16, 0.05), 0 30px 70px -24px rgba(20, 24, 16, 0.3);
+  --scrim: rgba(22, 24, 27, 0.32);
 }
 
-:root[data-accent="ember"] { --accent: #ff8a4c; --accent-2: #ff4d6d; }
-:root[data-accent="glacier"] { --accent: #60c5ff; --accent-2: #7b8cff; }
-:root[data-accent="verdant"] { --accent: #3ddc97; --accent-2: #c6f36b; }
-:root[data-accent="mono"] { --accent: #e6e8ee; --accent-2: #9aa0b4; }
+/* Dark tokens — applied when pinned to dark, or when following a dark OS. */
+:root[data-accent="dark"] {
+  color-scheme: dark;
+  --bg: #0d0e10;
+  --surface-1: #17181b;
+  --surface-2: #1d1f22;
+  --surface-3: #26292d;
+  --surface-inset: #121315;
+  --line: rgba(255, 255, 255, 0.06);
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --ink-1: #f3f4f6;
+  --ink-2: #aeb2ba;
+  --ink-3: #7e838d;
+  --ink-4: #555a63;
+  --lime: #c5f23a;
+  --lime-strong: #d4f865;
+  --accent: #c5f23a;
+  --accent-2: #3ccfbf;
+  --accent-ink: #152005;
+  --good: #22b35c;
+  --good-ink: #4fd67f;
+  --warning: #f2a922;
+  --warning-ink: #f5b945;
+  --serious: #ec835a;
+  --critical: #e04848;
+  --critical-ink: #ff7b7b;
+  --agent-researcher: #4c93ee;
+  --agent-cpo: #e5692f;
+  --agent-cdo: #22ac7c;
+  --agent-cto: #d69a1c;
+  --agent-dev: #e0619a;
+  --agent-cmo: #3aad3a;
+  --agent-critic: #9a8ff0;
+  --agent-devops: #ee7272;
+  --agent-analyst: #24b3c9;
+  --agent-sre: #c4ae3c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 44px -18px rgba(0, 0, 0, 0.8);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 30px 80px -20px rgba(0, 0, 0, 0.85);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="system"] {
+    color-scheme: dark;
+    --bg: #0d0e10;
+    --surface-1: #17181b;
+    --surface-2: #1d1f22;
+    --surface-3: #26292d;
+    --surface-inset: #121315;
+    --line: rgba(255, 255, 255, 0.06);
+    --line-strong: rgba(255, 255, 255, 0.11);
+    --ink-1: #f3f4f6;
+    --ink-2: #aeb2ba;
+    --ink-3: #7e838d;
+    --ink-4: #555a63;
+    --lime: #c5f23a;
+    --lime-strong: #d4f865;
+    --accent: #c5f23a;
+    --accent-2: #3ccfbf;
+    --accent-ink: #152005;
+    --good: #22b35c;
+    --good-ink: #4fd67f;
+    --warning: #f2a922;
+    --warning-ink: #f5b945;
+    --serious: #ec835a;
+    --critical: #e04848;
+    --critical-ink: #ff7b7b;
+    --agent-researcher: #4c93ee;
+    --agent-cpo: #e5692f;
+    --agent-cdo: #22ac7c;
+    --agent-cto: #d69a1c;
+    --agent-dev: #e0619a;
+    --agent-cmo: #3aad3a;
+    --agent-critic: #9a8ff0;
+    --agent-devops: #ee7272;
+    --agent-analyst: #24b3c9;
+    --agent-sre: #c4ae3c;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+    --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 44px -18px rgba(0, 0, 0, 0.8);
+    --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 30px 80px -20px rgba(0, 0, 0, 0.85);
+    --scrim: rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root {
+  --accent-soft: color-mix(in oklab, var(--lime) 22%, transparent);
+  --accent-line: color-mix(in oklab, var(--accent) 40%, transparent);
+  --radius-panel: 24px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
 
 @theme inline {
   --color-bg: var(--bg);
@@ -71,6 +165,8 @@
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-ink-4: var(--ink-4);
+  --color-lime: var(--lime);
+  --color-lime-strong: var(--lime-strong);
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
   --color-accent-ink: var(--accent-ink);
@@ -79,23 +175,24 @@
   --color-good: var(--good);
   --color-good-ink: var(--good-ink);
   --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
   --color-serious: var(--serious);
   --color-critical: var(--critical);
   --color-critical-ink: var(--critical-ink);
 
-  --font-sans: var(--font-inter), var(--font-heebo), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-grotesk), var(--font-heebo), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument), var(--font-heebo), ui-serif, Georgia, serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-figtree), var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
+  /* No serif italics anywhere: the "serif" slot is the display face, upright. */
+  --font-serif: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
   --radius-panel: var(--radius-panel);
   --ease-out-expo: var(--ease-out);
 }
 
-/* Hebrew: the Hebrew face leads so glyph metrics are consistent. */
+/* Hebrew: Rubik has Hebrew glyphs, so it leads for body text too. */
 :root[lang="he"] {
-  --font-sans: var(--font-heebo), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-heebo), var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-rubik), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
 }
 
 html,
@@ -106,25 +203,25 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01", "ss03";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   min-height: 100dvh;
+  transition: background-color 300ms var(--ease-out), color 300ms var(--ease-out);
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--accent) 40%, transparent);
-  color: var(--ink-1);
+  background: var(--lime);
+  color: var(--accent-ink);
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-/* Tailwind's reset uses the default arrow on buttons. Clickable controls should show a pointer. */
 @layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 10px;
+  }
+
+  /* Tailwind's reset uses the default arrow on buttons. Clickable controls should show a pointer. */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="tab"]:not([aria-disabled="true"]),
@@ -139,120 +236,59 @@ body {
   }
 }
 
-/* ─── Atmosphere: aurora glow + grain + faint grid ─────────────────────────── */
-
-.atmosphere {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-}
-.atmosphere::before {
-  content: "";
-  position: absolute;
-  inset: -20% -10% auto -10%;
-  height: 70vh;
-  background:
-    radial-gradient(40% 55% at 22% 20%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%),
-    radial-gradient(35% 45% at 78% 10%, color-mix(in oklab, var(--accent-2) 16%, transparent), transparent 70%);
-  filter: blur(40px);
-  animation: aurora-drift 26s var(--ease-out) infinite alternate;
-}
-.atmosphere::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, black 30%, transparent 75%);
-}
-.grain {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 60;
-  opacity: 0.05;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
-@keyframes aurora-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(3%, 4%, 0) scale(1.08); }
-}
-
-/* Component classes live in a layer so Tailwind utilities (fixed, absolute, …) can override them. */
+/* Component classes live in a layer so Tailwind utilities can override them. */
 @layer components {
-/* ─── Panels ────────────────────────────────────────────────────────────────── */
+  /* ─── Panels: floating rounded surfaces ─────────────────────────────────── */
+  .panel {
+    position: relative;
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .panel-interactive {
+    transition: transform 380ms var(--ease-spring), box-shadow 300ms var(--ease-out), border-color 300ms var(--ease-out);
+  }
+  .panel-interactive:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lift);
+    border-color: var(--line-strong);
+  }
+  /* Featured panels: a lime hairline ring — no glow. */
+  .ring-glow {
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--lime) 55%, transparent), var(--shadow-panel);
+  }
 
-.panel {
-  position: relative;
-  background: linear-gradient(180deg, color-mix(in oklab, var(--surface-1) 92%, white 2%), var(--surface-1));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-panel);
-}
-.panel-interactive {
-  transition: border-color 240ms var(--ease-out), transform 240ms var(--ease-out), background 240ms var(--ease-out);
-}
-.panel-interactive:hover {
-  border-color: var(--line-strong);
-  transform: translateY(-1px);
-}
-/* Gradient hairline ring for featured panels */
-.ring-glow {
-  position: relative;
-  isolation: isolate;
-}
-.ring-glow::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, var(--accent-line), transparent 40%, transparent 60%, color-mix(in oklab, var(--accent-2) 35%, transparent));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: -1;
-}
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--ink-3);
+  }
+
+  .num {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
+/* Kept for existing markup: a highlighted word sits on a soft lime marker. */
 .text-gradient {
-  background: linear-gradient(100deg, var(--ink-1) 20%, color-mix(in oklab, var(--accent) 70%, var(--ink-1)) 60%, var(--accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: inherit;
+  background: linear-gradient(transparent 58%, color-mix(in oklab, var(--lime) 70%, transparent) 58% 92%, transparent 92%);
+  padding-inline: 0.06em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-:root[lang="he"] .eyebrow {
-  font-family: var(--font-sans);
-  letter-spacing: 0.04em;
-  font-size: 12px;
-}
-
-.num {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-  font-feature-settings: "tnum" 0;
-}
 .tabular { font-variant-numeric: tabular-nums; }
 
-/* Live pulse */
+/* Live pulse: a soft expanding ring (used sparingly, on "live" markers only). */
 @keyframes pulse-ring {
-  0% { transform: scale(1); opacity: 0.55; }
-  100% { transform: scale(2.4); opacity: 0; }
+  0% { transform: scale(1); opacity: 0.5; }
+  100% { transform: scale(2.6); opacity: 0; }
 }
 .pulse-dot {
   position: relative;
@@ -279,11 +315,15 @@ body {
   background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
   background-size: 800px 100%;
   animation: shimmer 1.6s linear infinite;
-  border-radius: 10px;
+  border-radius: 14px;
 }
 
 @keyframes orbit-spin { to { transform: rotate(360deg); } }
 @keyframes dash-flow { to { stroke-dashoffset: -40; } }
+@keyframes indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
 
 /* Scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
@@ -303,7 +343,8 @@ body {
 .prose-observatory h4 {
   color: var(--ink-1);
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   line-height: 1.25;
   margin: 1.8em 0 0.6em;
 }
@@ -322,16 +363,16 @@ body {
 .prose-observatory code {
   font-family: var(--font-mono);
   font-size: 0.86em;
-  background: var(--surface-inset);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   padding: 0.1em 0.4em;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--ink-1);
 }
 .prose-observatory pre {
-  background: var(--surface-inset);
+  background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 1em 1.2em;
   overflow-x: auto;
   font-size: 12.5px;
@@ -341,7 +382,7 @@ body {
 }
 .prose-observatory pre code { background: none; border: 0; padding: 0; }
 .prose-observatory blockquote {
-  border-inline-start: 2px solid var(--accent-line);
+  border-inline-start: 3px solid var(--lime);
   padding-inline-start: 1em;
   color: var(--ink-2);
   margin: 1em 0;
@@ -358,9 +399,7 @@ body {
   text-align: start;
   font-weight: 500;
   color: var(--ink-3);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
   border-bottom: 1px solid var(--line-strong);
   padding: 0.6em 0.8em;
   white-space: nowrap;

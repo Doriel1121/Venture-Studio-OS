@@ -1,5 +1,6 @@
 import { ApiError, FinishReason, GoogleGenAI, ThinkingLevel, type ThinkingConfig } from "@google/genai";
 import { ModelRefusalError, StructuredOutputError } from "../../errors.js";
+import { resolveGroundingUrls } from "../grounding.js";
 import { sanitizeJsonSchema } from "../json-schema.js";
 import type { Effort, LlmProvider, ProviderStructuredResult, ProviderWebResearchResult, TokenUsage, WebResearchRequest, WebSource } from "../types.js";
 
@@ -86,9 +87,14 @@ export function shouldFallBack(err: unknown): boolean {
   return retryDelayMs(err, 0) !== null;
 }
 
-function isSchemaRejection(err: unknown): boolean {
+/**
+ * Gemini rejects large structured-output schemas per model: 2.5 says "too many states", Gemini 3.x often answers only
+ * "Request contains an invalid argument". Either way the request is retried with the schema in the prompt instead
+ * (the gateway still validates the answer against the exact schema).
+ */
+export function isSchemaRejection(err: unknown): boolean {
   if (!(err instanceof ApiError) || err.status !== 400) return false;
-  return /schema|response_mime|json/i.test(err.message);
+  return /schema|response_mime|json|too many states|invalid argument/i.test(err.message);
 }
 
 export class GeminiProvider implements LlmProvider {
@@ -220,7 +226,7 @@ export class GeminiProvider implements LlmProvider {
     const searches = (grounding?.webSearchQueries?.length ?? 0) > 0 ? 1 : 0;
     return {
       dossier: text,
-      sources: [...sources.values()],
+      sources: await resolveGroundingUrls([...sources.values()]),
       usage: usageFrom(response.usageMetadata, searches),
       model: response.modelVersion ?? req.model.model,
     };

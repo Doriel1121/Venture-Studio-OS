@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, ThinkingLevel } from "@google/genai";
-import { retryDelayMs, shouldFallBack, thinkingConfig, withRetry } from "../../src/llm/providers/gemini.js";
+import { isSchemaRejection, retryDelayMs, shouldFallBack, thinkingConfig, withRetry } from "../../src/llm/providers/gemini.js";
 
 const api = (status: number, message = "error") => new ApiError({ status, message });
 
@@ -45,6 +45,13 @@ describe("gemini provider", () => {
     expect(shouldFallBack(api(404, "no longer available to new users"))).toBe(true);
     expect(shouldFallBack(api(400, "Invalid JSON schema"))).toBe(false);
     expect(shouldFallBack(api(403, "API key not valid"))).toBe(false);
+  });
+
+  it("treats Gemini's generic 400 as a schema rejection so the request is resent with the schema in the prompt", () => {
+    expect(isSchemaRejection(api(400, '{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}'))).toBe(true);
+    expect(isSchemaRejection(api(400, "The specified schema produces a constraint that has too many states for serving."))).toBe(true);
+    expect(isSchemaRejection(api(429, "Request contains an invalid argument."))).toBe(false);
+    expect(isSchemaRejection(api(403, "API key not valid"))).toBe(false);
   });
 
   it("limits retries when another model can take over", async () => {

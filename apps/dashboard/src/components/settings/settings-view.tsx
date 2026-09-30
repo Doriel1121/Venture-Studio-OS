@@ -16,14 +16,29 @@ import { AgentAvatar, SectionTitle } from "../ui/domain";
 import { useToast } from "../ui/interactive";
 import { EmptyState, Kbd, Panel, cn } from "../ui/primitives";
 
-/** Mirrors the accent tokens in globals.css so each swatch previews its own theme. */
-const SWATCH: Record<Accent, [string, string]> = {
-  aurora: ["#8b93ff", "#4fd1c5"],
-  ember: ["#ff8a4c", "#ff4d6d"],
-  glacier: ["#60c5ff", "#7b8cff"],
-  verdant: ["#3ddc97", "#c6f36b"],
-  mono: ["#e6e8ee", "#9aa0b4"],
-};
+/** Mirrors the light/dark tokens in globals.css so each card previews its own appearance. */
+const LOOK = {
+  light: { bg: "#f2f3f0", card: "#ffffff", ink: "#16181b", line: "rgba(22,26,18,.10)" },
+  dark: { bg: "#0d0e10", card: "#1d1f22", ink: "#f3f4f6", line: "rgba(255,255,255,.08)" },
+} as const;
+
+/** A miniature window: floating sidebar, a card with a lime pill and a meter. */
+function MiniWindow({ look }: { look: (typeof LOOK)[keyof typeof LOOK] }) {
+  return (
+    <div className="flex h-full gap-1.5 p-2" style={{ background: look.bg }}>
+      <div className="flex w-6 flex-col items-center gap-1.5 rounded-[9px] py-1.5" style={{ background: look.card, boxShadow: `0 0 0 1px ${look.line}` }}>
+        <span className="h-3 w-3 rounded-[4px] bg-[#c5f23a]" />
+        <span className="h-1 w-3 rounded-full opacity-30" style={{ background: look.ink }} />
+        <span className="h-1 w-3 rounded-full opacity-30" style={{ background: look.ink }} />
+      </div>
+      <div className="flex flex-1 flex-col gap-1.5 rounded-[11px] p-2" style={{ background: look.card, boxShadow: `0 0 0 1px ${look.line}` }}>
+        <span className="h-1.5 w-2/3 rounded-full opacity-70" style={{ background: look.ink }} />
+        <span className="h-1 w-1/2 rounded-full opacity-25" style={{ background: look.ink }} />
+        <span className="mt-auto h-3 w-10 rounded-full bg-[#c5f23a]" />
+      </div>
+    </div>
+  );
+}
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.05 * i, duration: 0.6, ease: [0.22, 1, 0.36, 1] as const } });
 
@@ -101,12 +116,12 @@ function LanguagePanel({ locale }: { locale: Locale }) {
               lang={l}
               className={cn(
                 "group relative overflow-hidden rounded-2xl border p-4 text-start transition-all duration-300 sm:p-5",
-                on ? "border-accent-line bg-accent-soft shadow-[0_20px_60px_-30px_var(--accent)]" : "border-line bg-surface-inset/60 hover:-translate-y-0.5 hover:border-line-strong",
+                on ? "border-transparent bg-accent-soft ring-2 ring-lime" : "border-line bg-surface-2/60 hover:-translate-y-0.5 hover:border-line-strong",
               )}
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="font-display text-[28px] font-medium leading-none tracking-tight text-ink-1">{LOCALE_META[l].native}</span>
-                <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full border transition-colors", on ? "border-accent bg-accent text-accent-ink" : "border-line-strong text-transparent")}>
+                <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full border transition-colors", on ? "border-lime bg-lime text-accent-ink" : "border-line-strong text-transparent")}>
                   {loading ? <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-ink-3 border-t-transparent" /> : <Check className="h-3.5 w-3.5" aria-hidden />}
                 </span>
               </div>
@@ -149,9 +164,8 @@ function AccentPanel({ initial }: { initial: Accent }) {
   return (
     <Panel eyebrow={<span className="flex items-center gap-1.5"><Palette className="h-3.5 w-3.5" />{t("settings:accent.eyebrow")}</span>} title={t("settings:accent.title")}>
       <p className="-mt-1 mb-4 text-[13px] text-ink-3">{t("settings:accent.hint")}</p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label={t("settings:accent.title")}>
+      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label={t("settings:accent.title")}>
         {ACCENTS.map((a) => {
-          const [c1, c2] = SWATCH[a];
           const on = a === current;
           return (
             <button
@@ -160,25 +174,29 @@ function AccentPanel({ initial }: { initial: Accent }) {
               role="radio"
               aria-checked={on}
               onClick={() => choose(a)}
-              className={cn("group relative overflow-hidden rounded-2xl border p-3 text-start transition-all duration-300", on ? "border-transparent" : "border-line hover:-translate-y-0.5 hover:border-line-strong")}
-              style={on ? { boxShadow: `0 0 0 1.5px ${c1}, 0 20px 50px -25px ${c1}` } : undefined}
+              className={cn("group relative rounded-[22px] p-2.5 text-start transition-all duration-300", on ? "bg-accent-soft ring-2 ring-lime" : "bg-surface-2/60 ring-1 ring-line hover:-translate-y-0.5 hover:ring-line-strong")}
             >
-              <div className="relative h-20 overflow-hidden rounded-xl bg-surface-inset" aria-hidden>
-                <div className="absolute inset-0" style={{ background: `radial-gradient(70% 90% at 20% 10%, ${c1}55, transparent 70%), radial-gradient(60% 80% at 90% 20%, ${c2}40, transparent 70%)` }} />
-                <svg viewBox="0 0 120 40" className="absolute inset-x-2 bottom-2 h-8 w-[calc(100%-16px)]" preserveAspectRatio="none">
-                  <path d="M0,32 C20,30 28,18 46,20 C64,22 70,8 90,10 C104,11 112,4 120,3" fill="none" stroke={c1} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                </svg>
-                <span className="absolute start-2 top-2 h-5 w-12 rounded-full" style={{ background: `linear-gradient(135deg, ${c1}, color-mix(in oklab, ${c1} 55%, ${c2}))` }} />
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="text-[13.5px] font-medium text-ink-1">{t(`accent.${a}` as MessageKey)}</span>
-                {on && (
-                  <span className="grid h-5 w-5 place-items-center rounded-full text-[#0b0c14]" style={{ background: c1 }}>
-                    <Check className="h-3 w-3" aria-hidden />
-                  </span>
+              <div className="relative h-24 overflow-hidden rounded-[16px]" aria-hidden dir="ltr">
+                {a === "system" ? (
+                  <>
+                    <div className="absolute inset-0">
+                      <MiniWindow look={LOOK.light} />
+                    </div>
+                    <div className="absolute inset-0" style={{ clipPath: "polygon(62% 0, 100% 0, 100% 100%, 38% 100%)" }}>
+                      <MiniWindow look={LOOK.dark} />
+                    </div>
+                  </>
+                ) : (
+                  <MiniWindow look={LOOK[a]} />
                 )}
               </div>
-              <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-ink-3">{t(`settings:accent.desc.${a}` as MessageKey)}</div>
+              <div className="mt-3 flex items-center justify-between gap-2 px-1">
+                <span className="text-[13.5px] font-semibold text-ink-1">{t(`accent.${a}` as MessageKey)}</span>
+                <span className={cn("grid h-5 w-5 place-items-center rounded-full transition-all duration-300", on ? "scale-100 bg-lime text-accent-ink" : "scale-75 bg-surface-3 text-transparent")}>
+                  <Check className="h-3 w-3" aria-hidden />
+                </span>
+              </div>
+              <div className="mt-0.5 line-clamp-2 px-1 pb-1 text-[11.5px] leading-snug text-ink-3">{t(`settings:accent.desc.${a}` as MessageKey)}</div>
             </button>
           );
         })}
@@ -408,11 +426,10 @@ function AboutPanel({ version }: { version: string }) {
   const { t } = useI18n();
   return (
     <section className="panel ring-glow relative overflow-hidden p-5 sm:p-7">
-      <div className="pointer-events-none absolute -top-32 end-[-80px] h-80 w-80 rounded-full opacity-20 blur-3xl" style={{ background: "linear-gradient(135deg, var(--accent), var(--accent-2))" }} aria-hidden />
       <div className="relative grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-center">
         <div>
           <div className="eyebrow">{t("settings:about.eyebrow")}</div>
-          <h2 className="mt-2 font-display text-[26px] font-medium tracking-tight text-gradient">{t("settings:about.title")}</h2>
+          <h2 className="mt-2 font-display text-[26px] font-semibold tracking-[-0.03em] text-ink-1">{t("settings:about.title")}</h2>
           <div className="mt-1 font-mono text-[12px] text-ink-3">
             {t("settings:about.version", { version })}
           </div>

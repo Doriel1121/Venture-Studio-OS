@@ -173,7 +173,7 @@ function UsagePanel({ usage }: { usage: UsageRow[] }) {
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r, i) => (
-                <tr key={`${r.agentRole}-${r.provider}-${r.model}-${i}`} className="hover:bg-white/[0.02]">
+                <tr key={`${r.agentRole}-${r.provider}-${r.model}-${i}`} className="hover:bg-ink-1/[0.02]">
                   <td className="px-5 py-2.5 sm:px-6">{r.agentRole ? <AgentTag role={r.agentRole} /> : <span className="text-ink-3">{t("ventures:usage.studio")}</span>}</td>
                   <td className="px-3 py-2.5">
                     <span className="font-mono text-[11.5px] text-ink-2" dir="ltr">

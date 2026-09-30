@@ -215,7 +215,7 @@ function Diagram({ layout, active }: { layout: Layout; active: Set<AgentRole> })
             <span className="transition-transform duration-300 ease-out group-hover:scale-110">
               <AgentAvatar role={role} size={size} active={on} />
             </span>
-            <span className="pointer-events-none absolute top-full mt-1.5 flex flex-col items-center whitespace-nowrap rounded-lg bg-[color-mix(in_oklab,var(--surface-1)_80%,transparent)] px-2 py-0.5 text-center backdrop-blur-sm">
+            <span className="pointer-events-none absolute top-full mt-1.5 flex flex-col items-center whitespace-nowrap rounded-lg bg-surface-1 px-2 py-0.5 text-center">
               <span className={cn("text-[12px] font-medium text-ink-1 sm:text-[13px]", on && "text-accent")}>{t(`agent.${role}` as MessageKey)}</span>
               {layout.showTitles && <span className="hidden text-[10.5px] text-ink-3 lg:block">{t(`agentTitle.${role}` as MessageKey)}</span>}
             </span>

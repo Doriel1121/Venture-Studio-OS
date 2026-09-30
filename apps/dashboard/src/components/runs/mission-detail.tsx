@@ -81,11 +81,6 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
 
       {/* ─── Header ─── */}
       <motion.section {...rise(1)} className="panel ring-glow relative overflow-hidden p-5 sm:p-7">
-        <div
-          className="pointer-events-none absolute -top-24 end-[-10%] h-72 w-[60%] rounded-full opacity-50 blur-3xl"
-          style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--accent) 30%, transparent), transparent)" }}
-          aria-hidden
-        />
         <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10">
           <div className="min-w-0">
             <div className="eyebrow mb-3 flex flex-wrap items-center gap-2">

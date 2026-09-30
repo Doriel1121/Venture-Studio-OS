@@ -32,8 +32,8 @@ export function StatusPill({ status, className, compact }: { status: string; cla
   const Icon = s.icon;
   return (
     <span
-      className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium", className)}
-      style={{ color: "var(--ink-1)", borderColor: `color-mix(in oklab, ${s.color} 35%, transparent)`, background: `color-mix(in oklab, ${s.color} 10%, transparent)` }}
+      className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pe-2.5 ps-2 text-[11.5px] font-medium leading-none", className)}
+      style={{ color: "var(--ink-1)", background: `color-mix(in oklab, ${s.color} 13%, transparent)` }}
     >
       <Icon className={cn("h-3.5 w-3.5 shrink-0", s.spin && "animate-spin")} style={{ color: s.color }} aria-hidden />
       {!compact && t(`status.${status}` as MessageKey)}
@@ -45,19 +45,22 @@ export function AgentAvatar({ role, size = 36, active, className }: { role: Agen
   const meta = AGENT_META[role];
   const Icon = meta.icon;
   return (
-    <span className={cn("relative inline-grid shrink-0 place-items-center rounded-full", className)} style={{ width: size, height: size }}>
-      {active && (
-        <span className="absolute inset-0 rounded-full" style={{ boxShadow: `0 0 0 2px ${meta.color}`, animation: "pulse-ring 1.8s var(--ease-out) infinite" }} aria-hidden />
-      )}
+    <span className={cn("relative inline-grid shrink-0 place-items-center", className)} style={{ width: size, height: size }}>
       <span
-        className="grid h-full w-full place-items-center rounded-full"
+        className="grid h-full w-full place-items-center transition-[background-color,box-shadow] duration-500"
         style={{
-          background: `radial-gradient(120% 120% at 30% 20%, color-mix(in oklab, ${meta.color} 55%, white 8%), color-mix(in oklab, ${meta.color} 28%, var(--surface-1)))`,
-          boxShadow: `0 0 0 1px color-mix(in oklab, ${meta.color} 45%, transparent), 0 8px 24px -10px ${meta.color}`,
+          borderRadius: size * 0.34,
+          background: active ? meta.color : `color-mix(in oklab, ${meta.color} 14%, var(--surface-1))`,
+          boxShadow: active ? `0 0 0 3px color-mix(in oklab, ${meta.color} 22%, transparent)` : undefined,
         }}
       >
-        <Icon style={{ width: size * 0.45, height: size * 0.45 }} className="text-white/95" aria-hidden />
+        <Icon style={{ width: size * 0.46, height: size * 0.46, color: active ? "#fff" : meta.color }} strokeWidth={2} aria-hidden />
       </span>
+      {active && (
+        <span className="absolute -end-0.5 -top-0.5 grid place-items-center rounded-full bg-surface-1 p-[2px]" aria-hidden>
+          <span className="pulse-dot text-lime" style={{ width: 7, height: 7 }} />
+        </span>
+      )}
     </span>
   );
 }
@@ -96,14 +99,14 @@ export function ScoreRing({ score, threshold = 7.5, size = 44 }: { score: number
   return (
     <span className="relative inline-grid place-items-center" style={{ width: size, height: size }} dir="ltr">
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={3} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={4} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
           stroke={color}
-          strokeWidth={3}
+          strokeWidth={4}
           strokeLinecap="round"
           strokeDasharray={`${(v / 10) * c} ${c}`}
           style={{ transition: "stroke-dasharray 900ms var(--ease-out)" }}
@@ -119,7 +122,7 @@ export function SectionTitle({ eyebrow, title, subtitle, action }: { eyebrow?: R
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
-        <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight text-ink-1 sm:text-[34px]">{title}</h1>
+        <h1 className="font-display text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] text-ink-1 sm:text-[40px]">{title}</h1>
         {subtitle && <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-ink-2">{subtitle}</p>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}

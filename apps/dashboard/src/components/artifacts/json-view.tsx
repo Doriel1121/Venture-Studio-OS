@@ -29,10 +29,10 @@ export function JsonView({ data }: { data: Record<string, unknown> }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
         <span className="text-[12.5px] text-ink-3">{t("runs:json.keys", { count: keys.length })}</span>
         <div className="flex gap-1">
-          <button onClick={() => setOpen(new Set(keys))} className="min-h-9 rounded-full px-3 text-[12px] text-ink-2 hover:bg-white/5 hover:text-ink-1">
+          <button onClick={() => setOpen(new Set(keys))} className="min-h-9 rounded-full px-3 text-[12px] text-ink-2 hover:bg-ink-1/5 hover:text-ink-1">
             {t("runs:json.expandAll")}
           </button>
-          <button onClick={() => setOpen(new Set())} className="min-h-9 rounded-full px-3 text-[12px] text-ink-2 hover:bg-white/5 hover:text-ink-1">
+          <button onClick={() => setOpen(new Set())} className="min-h-9 rounded-full px-3 text-[12px] text-ink-2 hover:bg-ink-1/5 hover:text-ink-1">
             {t("runs:json.collapseAll")}
           </button>
         </div>
@@ -45,7 +45,7 @@ export function JsonView({ data }: { data: Record<string, unknown> }) {
           const scalar = d.size === null;
           return (
             <li key={k}>
-              <button onClick={() => toggle(k)} aria-expanded={isOpen} className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left hover:bg-white/[0.03] sm:px-5">
+              <button onClick={() => toggle(k)} aria-expanded={isOpen} className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left hover:bg-ink-1/[0.03] sm:px-5">
                 <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-4 transition-transform", isOpen && "rotate-90")} aria-hidden />
                 <span className="text-accent">&quot;{k}&quot;</span>
                 <span className="text-ink-4">:</span>

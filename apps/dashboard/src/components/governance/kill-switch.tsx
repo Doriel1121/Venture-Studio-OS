@@ -41,19 +41,10 @@ export function KillSwitchCard({ state }: { state: KillSwitchState }) {
     <section
       className={cn(
         "panel relative overflow-hidden",
-        engaged ? "border-critical/50 shadow-[0_30px_90px_-40px_var(--critical)]" : "ring-glow",
+        engaged ? "ring-2 ring-critical/60" : "",
       )}
       aria-labelledby="kill-title"
     >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: engaged
-            ? "radial-gradient(60% 120% at 12% 0%, color-mix(in oklab, var(--critical) 30%, transparent), transparent 70%), radial-gradient(40% 90% at 100% 100%, color-mix(in oklab, var(--critical) 16%, transparent), transparent 70%)"
-            : "radial-gradient(60% 120% at 0% 0%, color-mix(in oklab, var(--good) 10%, transparent), transparent 70%)",
-        }}
-        aria-hidden
-      />
       {engaged && (
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
@@ -69,19 +60,15 @@ export function KillSwitchCard({ state }: { state: KillSwitchState }) {
           aria-label={t(engaged ? "governance:kill.release" : "governance:kill.engage")}
           className="group relative mx-auto grid h-32 w-32 shrink-0 place-items-center rounded-full lg:mx-0"
         >
-          <span
-            className={cn("absolute inset-0 rounded-full border transition-colors", engaged ? "border-critical/60" : "border-line-strong group-hover:border-critical/50")}
-            style={{ background: "conic-gradient(from 180deg, color-mix(in oklab, var(--critical) 22%, transparent), transparent 30%, color-mix(in oklab, var(--critical) 12%, transparent) 60%, transparent)" }}
-            aria-hidden
-          />
+          <span className={cn("absolute inset-0 rounded-full transition-colors duration-300", engaged ? "bg-critical/15" : "bg-surface-2 group-hover:bg-critical/10")} aria-hidden />
           {engaged && <span className="absolute inset-0 rounded-full" style={{ boxShadow: "0 0 0 2px var(--critical)", animation: "pulse-ring 1.8s var(--ease-out) infinite" }} aria-hidden />}
           <motion.span
             whileTap={{ scale: 0.94 }}
             className={cn(
               "relative grid h-24 w-24 place-items-center rounded-full transition-all duration-300",
               engaged
-                ? "bg-[radial-gradient(circle_at_35%_30%,#ff8f8f,var(--critical)_55%,#5a1010)] shadow-[0_0_50px_-4px_var(--critical),inset_0_-6px_14px_rgba(0,0,0,0.45)]"
-                : "bg-[radial-gradient(circle_at_35%_30%,#3a1d22,#1c1014_60%,#0c0709)] shadow-[inset_0_2px_0_rgba(255,255,255,0.06),inset_0_-8px_16px_rgba(0,0,0,0.6),0_10px_30px_-10px_rgba(0,0,0,0.8)] group-hover:shadow-[0_0_40px_-8px_var(--critical),inset_0_-8px_16px_rgba(0,0,0,0.6)]",
+                ? "bg-critical shadow-[var(--shadow-lift)]"
+                : "bg-surface-1 shadow-[var(--shadow-lift)] ring-1 ring-line group-hover:ring-critical/40",
             )}
           >
             <Power className={cn("h-10 w-10 transition-colors", engaged ? "text-white" : "text-critical-ink/80 group-hover:text-critical-ink")} strokeWidth={2.4} aria-hidden />

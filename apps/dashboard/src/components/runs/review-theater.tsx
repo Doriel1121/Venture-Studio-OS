@@ -37,11 +37,6 @@ export function ReviewTheater({ stage, taskId, onSelectTask, agent }: { stage: S
 
   return (
     <section className="panel ring-glow overflow-hidden" aria-live="polite">
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-40 opacity-60"
-        style={{ background: `radial-gradient(60% 100% at 15% 0%, color-mix(in oklab, ${color} 22%, transparent), transparent 70%)` }}
-        aria-hidden
-      />
       <header className="relative flex flex-col gap-4 px-5 pt-5 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-3.5">
           <AgentAvatar role={stage.role} size={48} active={stage.state === "running" || stage.state === "in_review"} />
@@ -171,7 +166,7 @@ function AttemptStrip({ reviews, idx, onPick, threshold }: { reviews: CriticVerd
             ) : (
               <span className="num ms-1 text-[17px] font-semibold tabular text-ink-1">{r.weightedScore.toFixed(1)}</span>
             )}
-            {active && <motion.span layoutId="attempt-underline" className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-accent" />}
+            {active && <motion.span layoutId="attempt-underline" className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-lime" />}
           </button>
         );
       })}
@@ -209,7 +204,7 @@ function QaView({ verdict }: { verdict: CriticVerdict }) {
       <ol className="space-y-3">
         {checks.map((c, i) => (
           <li key={i} className="overflow-hidden rounded-2xl border border-line-strong bg-[#07080c]">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5" dir="ltr">
+            <div className="flex items-center justify-between gap-3 border-b border-ink-1/[0.06] bg-ink-1/[0.02] px-4 py-2.5" dir="ltr">
               <code className="min-w-0 truncate font-mono text-[12.5px] text-ink-1">
                 <span className="select-none text-ink-4">$ </span>
                 {c.command ?? "sandbox"}

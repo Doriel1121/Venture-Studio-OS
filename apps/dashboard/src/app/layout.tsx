@@ -1,28 +1,35 @@
 import type { Metadata, Viewport } from "next";
-import { Heebo, Instrument_Serif, Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Figtree, Geist_Mono, Rubik } from "next/font/google";
 import { I18nProvider } from "@/i18n/client";
 import { getAccent, getI18n } from "@/i18n/server";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-grotesk", display: "swap" });
-const heebo = Heebo({ subsets: ["hebrew", "latin"], variable: "--font-heebo", display: "swap" });
-const instrument = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-instrument", display: "swap" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" });
+const rubik = Rubik({ subsets: ["latin", "hebrew"], variable: "--font-rubik", display: "swap" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Venture Studio OS", template: "%s · Venture Studio OS" },
   description: "Command center for an autonomous AI venture studio",
 };
 
-export const viewport: Viewport = { themeColor: "#05060a", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f3f0" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e10" },
+  ],
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // `accent` is the appearance preference: system (follow the OS) | light | dark.
   const [{ locale, dir }, accent] = await Promise.all([getI18n(), getAccent()]);
   return (
-    <html lang={locale} dir={dir} data-accent={accent} className={`${inter.variable} ${grotesk.variable} ${heebo.variable} ${instrument.variable} ${jetbrains.variable}`}>
+    <html lang={locale} dir={dir} data-accent={accent} className={`${figtree.variable} ${rubik.variable} ${geistMono.variable}`}>
       <body>
         <I18nProvider locale={locale}>{children}</I18nProvider>
       </body>

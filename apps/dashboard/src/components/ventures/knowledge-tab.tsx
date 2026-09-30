@@ -100,11 +100,10 @@ export function KnowledgeTab({ product, onEdit }: { product: ProductDetail; onEd
       {/* strategy */}
       {(p.vision || p.mission || p.valueProposition || p.problemStatement) && (
         <motion.section {...next()} className="panel relative overflow-hidden p-5 sm:p-7">
-          <span className="pointer-events-none absolute -top-24 end-0 h-56 w-56 rounded-full opacity-40 blur-3xl" style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--accent) 50%, transparent), transparent)" }} aria-hidden />
           {p.vision && (
             <div className="relative">
               <div className="eyebrow mb-2">{t("ventures:knowledge.vision")}</div>
-              <p className="max-w-3xl font-serif text-[22px] italic leading-snug text-ink-1 sm:text-[26px]">{p.vision}</p>
+              <p className="max-w-3xl font-display text-[22px] font-medium leading-snug tracking-[-0.02em] text-ink-1 sm:text-[26px]">{p.vision}</p>
             </div>
           )}
           <div className={cn("relative grid gap-5 md:grid-cols-2", p.vision && "mt-6 border-t border-line pt-6")}>
@@ -302,7 +301,7 @@ export function KnowledgeTab({ product, onEdit }: { product: ProductDetail; onEd
         <motion.div {...next()} className="grid gap-4 lg:grid-cols-2">
           {p.brand && (
             <Section icon={<Megaphone />} title={t("ventures:knowledge.brand")}>
-              {p.brand.voice && <p className="font-serif text-[20px] italic leading-snug text-ink-1">“{p.brand.voice}”</p>}
+              {p.brand.voice && <p className="rounded-2xl bg-surface-2 px-4 py-3 font-display text-[18px] font-medium leading-snug tracking-[-0.01em] text-ink-1">“{p.brand.voice}”</p>}
               {arr(p.brand.toneRules).length > 0 && (
                 <Sub label={t("ventures:knowledge.toneRules")} className="mt-4">
                   <Bullets items={arr(p.brand.toneRules)} />
@@ -422,7 +421,7 @@ function TextBlock({ label, children, className }: { label: string; children: Re
 
 function Tag({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-white/[0.03] px-2.5 py-0.5 text-[12px] text-ink-2">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-ink-1/[0.03] px-2.5 py-0.5 text-[12px] text-ink-2">
       {icon && <span className="text-ink-3">{icon}</span>}
       {children}
     </span>
@@ -495,7 +494,7 @@ function PersonaCard({ p }: { p: Persona }) {
   return (
     <article className="rounded-2xl border border-line bg-surface-inset/50 p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent/40 to-accent-2/30 font-display text-[14px] font-semibold text-ink-1">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-lime font-display text-[14px] font-semibold text-accent-ink">
           {p.name.slice(0, 1)}
         </span>
         <div className="min-w-0 flex-1">

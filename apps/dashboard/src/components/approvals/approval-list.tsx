@@ -35,7 +35,7 @@ export function ApprovalList({
     <div ref={ref} className="space-y-5" role="list" aria-label={t("approvals:list.label")}>
       {groups.map((g) => (
         <section key={g.key}>
-          <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-[color-mix(in_oklab,var(--surface-1)_88%,transparent)] px-1 pb-2 pt-1 backdrop-blur">
+          <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-surface-1 px-1 pb-2 pt-1">
             <span className="eyebrow truncate">{g.label}</span>
             <span className="h-px flex-1 bg-line" />
             <span className="tabular text-[11px] text-ink-4">{g.items.length}</span>
@@ -64,10 +64,10 @@ function Row({ a, active, onSelect, decided, showVenture }: { a: InboxItem; acti
       onClick={() => onSelect(a.id)}
       className={cn(
         "group relative flex w-full items-start gap-3 rounded-2xl border px-3 py-3 text-start transition-colors",
-        active ? "border-accent-line bg-accent-soft" : "border-transparent hover:border-line hover:bg-white/[0.03]",
+        active ? "border-accent-line bg-accent-soft" : "border-transparent hover:border-line hover:bg-ink-1/[0.03]",
       )}
     >
-      {active && <motion.span layoutId="approval-active" className="absolute inset-y-3 start-0 w-[3px] rounded-full bg-accent" transition={{ type: "spring", damping: 32, stiffness: 420 }} />}
+      {active && <motion.span layoutId="approval-active" className="absolute inset-y-3 start-0 w-[3px] rounded-full bg-lime" transition={{ type: "spring", damping: 32, stiffness: 420 }} />}
       <AgentAvatar role={a.requestedBy} size={34} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[11.5px]">

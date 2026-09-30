@@ -70,7 +70,7 @@ export function Portfolio({ ventures }: { ventures: PortfolioVenture[] }) {
           eyebrow={t("ventures:portfolio.eyebrow")}
           title={
             <>
-              {t("ventures:portfolio.titleLead")} <span className="font-serif font-normal italic text-gradient">{t("ventures:portfolio.titleAccent")}</span>
+              {t("ventures:portfolio.titleLead")} <span className="text-gradient">{t("ventures:portfolio.titleAccent")}</span>
             </>
           }
           subtitle={t("ventures:portfolio.subtitle", { count: ventures.length })}
@@ -197,11 +197,6 @@ function VentureCard({ v }: { v: PortfolioVenture }) {
 
   return (
     <Link href={`/ventures/${v.id}`} className="panel panel-interactive group relative flex h-full flex-col overflow-hidden p-5">
-      <span
-        className="pointer-events-none absolute -top-24 end-[-60px] h-48 w-48 rounded-full opacity-40 blur-3xl transition-opacity duration-500 group-hover:opacity-70"
-        style={{ background: "radial-gradient(circle, color-mix(in oklab, var(--accent) 40%, transparent), transparent 70%)" }}
-        aria-hidden
-      />
       <div className="relative flex items-start gap-3">
         <Monogram name={v.name} size={44} />
         <div className="min-w-0 flex-1">
@@ -308,7 +303,7 @@ function PortfolioTable({ ventures }: { ventures: PortfolioVenture[] }) {
               const ratio = m?.ltvUsd != null && m?.cacUsd ? m.ltvUsd / m.cacUsd : null;
               const series = v.history.map((x) => x.mrrUsd);
               return (
-                <tr key={v.id} className="group transition-colors hover:bg-white/[0.02]">
+                <tr key={v.id} className="group transition-colors hover:bg-ink-1/[0.02]">
                   <td className="px-4 py-3">
                     <Link href={`/ventures/${v.id}`} className="flex items-center gap-3">
                       <Monogram name={v.name} size={30} />

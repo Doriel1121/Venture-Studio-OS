@@ -100,7 +100,7 @@ export function ApprovalDetail({
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Toolbar */}
-        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-[color-mix(in_oklab,var(--surface-1)_88%,transparent)] px-3 py-2.5 backdrop-blur-xl sm:px-5">
+        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-surface-1 px-3 py-2.5 sm:px-5">
           <Button variant="ghost" size="sm" onClick={onBack} className="h-10 lg:hidden">
             <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
             {t("approvals:back")}
@@ -118,12 +118,12 @@ export function ApprovalDetail({
           )}
           <div className="ms-auto flex items-center gap-1">
             {a.runId && (
-              <Link href={`/runs/${a.runId}`} className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-[12.5px] text-ink-3 transition-colors hover:bg-white/[0.05] hover:text-ink-1 lg:h-8">
+              <Link href={`/runs/${a.runId}`} className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-[12.5px] text-ink-3 transition-colors hover:bg-ink-1/[0.05] hover:text-ink-1 lg:h-8">
                 {t("approvals:detail.openRun")}
                 <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
               </Link>
             )}
-            <Link href={`/ventures/${a.productId}`} className="hidden h-8 items-center gap-1 rounded-full px-3 text-[12.5px] text-ink-3 transition-colors hover:bg-white/[0.05] hover:text-ink-1 sm:inline-flex">
+            <Link href={`/ventures/${a.productId}`} className="hidden h-8 items-center gap-1 rounded-full px-3 text-[12.5px] text-ink-3 transition-colors hover:bg-ink-1/[0.05] hover:text-ink-1 sm:inline-flex">
               {t("approvals:detail.openVenture")}
               <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
             </Link>
@@ -177,11 +177,6 @@ export function ApprovalDetail({
 
           {isBudget && (
             <motion.section {...rise(1)} className="panel ring-glow overflow-hidden p-5 sm:p-6">
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{ background: "radial-gradient(70% 120% at 100% 0%, color-mix(in oklab, var(--warning) 12%, transparent), transparent 70%)" }}
-                aria-hidden
-              />
               <div className="relative">
                 <div className="eyebrow flex items-center gap-1.5">
                   <CircleDollarSign className="h-3.5 w-3.5 text-warning" aria-hidden />

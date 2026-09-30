@@ -178,7 +178,7 @@ function ActionsTab({
                 setDecision("");
                 update({ status: null, tool: null });
               }}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-white/5 hover:text-ink-1"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink-1/5 hover:text-ink-1"
               aria-label={t("governance:trail.filter.clear")}
             >
               <X className="h-4 w-4" aria-hidden />
@@ -213,7 +213,7 @@ function ActionsTab({
               <ol className="panel divide-y divide-line overflow-hidden">
                 {rows.map((a) => (
                   <li key={a.id}>
-                    <button type="button" onClick={() => setOpen(a)} className="group relative grid w-full gap-2 px-4 py-3.5 text-start transition-colors hover:bg-white/[0.025] sm:px-5 lg:grid-cols-[76px_minmax(0,2fr)_minmax(0,2.4fr)_auto] lg:items-center lg:gap-4">
+                    <button type="button" onClick={() => setOpen(a)} className="group relative grid w-full gap-2 px-4 py-3.5 text-start transition-colors hover:bg-ink-1/[0.025] sm:px-5 lg:grid-cols-[76px_minmax(0,2fr)_minmax(0,2.4fr)_auto] lg:items-center lg:gap-4">
                       <span className="tabular hidden text-[12px] text-ink-3 lg:block" dir="ltr">
                         {new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(a.createdAt))}
                       </span>

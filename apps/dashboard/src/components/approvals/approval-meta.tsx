@@ -25,7 +25,7 @@ export const TYPE_META: Record<ApprovalType, { icon: LucideIcon; tone: Tone; ord
 };
 
 const TONES: Record<Tone, string> = {
-  neutral: "border-line-strong bg-white/[0.03] text-ink-2",
+  neutral: "border-line-strong bg-ink-1/[0.03] text-ink-2",
   accent: "border-accent-line bg-accent-soft text-ink-1",
   warning: "border-warning/30 bg-warning/10 text-warning",
   critical: "border-critical/35 bg-critical/10 text-critical-ink",
