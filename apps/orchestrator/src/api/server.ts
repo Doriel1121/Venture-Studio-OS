@@ -29,6 +29,7 @@ import { registerInsightRoutes } from "./insights.js";
 import { registerIntakeRoutes } from "./intake.js";
 import { registerActionRoutes } from "./actions-api.js";
 import { registerSystemRoutes } from "./system-api.js";
+import { registerWorkspaceRoutes } from "./workspace-api.js";
 import { registerWebhooks } from "./webhooks.js";
 
 const Id = z.object({ id: z.string().uuid() });
@@ -147,6 +148,7 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   registerIntakeRoutes(app, c);
   registerActionRoutes(app, c);
   registerSystemRoutes(app, c);
+  registerWorkspaceRoutes(app, c);
   await registerWebhooks(app, c);
 
   // ─── Portfolio ─────────────────────────────────────────────────────────────
@@ -176,6 +178,7 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
           slug: p.slug,
           name: p.name,
           tagline: p.tagline,
+          repoUrl: p.repoUrl,
           status: p.status,
           metrics: snap.latestMetrics,
           budget: snap.budget,

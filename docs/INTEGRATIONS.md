@@ -98,6 +98,30 @@ results come back through the webhook. The CTO and Critic read code.
 
 **Verify:** click **Test connection** on the Integrations page. It should report that the token authenticated.
 
+### Permissions by feature (fine-grained token)
+
+| Feature | Needs | Checked by |
+| --- | --- | --- |
+| Read the repo (analysis, reviews, previews) | Metadata R, Contents R, repo under **Repository access** | Repository checklist |
+| Draft pull requests from agents | Contents **RW**, Pull requests **RW** | checklist: "Agents can push branches", "…open draft pull requests" |
+| See CI before merging | Commit statuses R, Actions R (fine-grained tokens have no "Checks") | checklist warnings |
+| Give an empty repo its first commit | Contents RW, `ACTIONS_MODE=live` | Initialize button |
+| **Create repositories from the studio** | Administration **RW** + **All repositories** (or a classic token with `repo`), `ACTIONS_MODE=live` | a harmless probe (blank-name request: GitHub answers 403 without the permission, 422 with it; nothing is created) |
+
+Creating repositories needs a broad token, so the default flow is **"Create on GitHub"**: the studio opens
+`github.com/new` pre-filled (name, owner, private), you create it, add it to the token's Repository access, and the
+studio verifies and connects it. Repositories are never deleted by the studio.
+
+### Local previews (playground)
+
+Previews build a venture's app in Docker from a branch, a pull request or an agent change set and serve it on
+`http://127.0.0.1:<41000-41999>` (this machine only). Requirements: a connected repository and Docker Desktop
+running. Set-up is per venture (Preview tab → **Detect from the repository**): the studio reads the repo and proposes
+the framework, app folder (monorepos), install / start commands (bound to 0.0.0.0), a throwaway Postgres for
+Prisma / Postgres apps, setup and seed commands, and the environment variable names from `.env.example`. Use test
+values only: live keys are refused. Settings: `PREVIEW_MAX_ACTIVE` (default 3), `PREVIEW_MEMORY` (2g),
+`PREVIEW_CPUS` (2). Previews stop after 2 h (extendable to 8 h), on the kill switch, and on Stop.
+
 ### Repository changes → new analysis
 
 When a product's repo moves outside the studio (someone pushes to a branch, or a PR gets new commits), the studio
@@ -148,10 +172,61 @@ The Integrations page lists the exact GitHub tools and their tiers. The rules:
 
 ---
 
-## Vercel — phase 6
+## Vercel — live
 
 **Enables:** a preview deployment for every Dev change (the Critic and you review a live URL), promotion
 to production that you approve, and instant rollback.
+
+**How it works live** (`integrations/catalog/vercel-live.ts`): the project is named after the venture slug. The first
+approved preview **creates the project** linked to the venture's GitHub repo (framework from `package.json`), reuses
+the build Vercel already made for that commit when it exists, otherwise deploys the exact commit (`gitSource`), and
+waits until it is READY (a build error fails the action with the inspector link). Promotion and rollback first check
+that production is still the deployment you approved.
+
+**Before the first preview:**
+- The **Vercel GitHub app** must have access to the venture's repository (GitHub → Settings → Applications → Vercel →
+  Repository access). Without it Vercel cannot build the repo; the action says so.
+- Nothing else per venture. Environment variables and databases are provisioned by the preview step itself:
+  - the **test values** of the venture's preview profile (Preview tab) are synced to the project's Preview
+    environment; when they change, the next preview rebuilds instead of reusing a build made without them;
+  - an app with Postgres (detected, e.g. Prisma) gets **its own Neon database branch per pull request**, with
+    `DATABASE_URL` set for that git branch only (see **Neon Postgres** below);
+  - when the studio creates the project, its build command runs the app's database setup first
+    (e.g. `prisma generate && prisma migrate deploy && <pm> run build`), so every preview database has the schema.
+  The **Cloud preview** card lists only what the studio cannot fill: profile variables without a test value, and a
+  missing Neon key.
+
+---
+
+## Neon Postgres — live (provisioning only)
+
+**Enables:** a real, isolated database for every cloud preview, with no per-venture setup. Free plan (no card):
+100 projects, 10 branches per project, 0.5 GB each.
+
+**How it works** (`integrations/catalog/neon.ts`, used by `vercel.deploy_preview`):
+- The first cloud preview of a venture that needs Postgres creates **one Neon project** (`vsos-<slug>`); its id is
+  kept in `products.settings.cloud`.
+- Each pull request gets a **database branch** `preview-<git-branch>` (copy-on-write from the default branch), and its
+  pooled URL is set as `DATABASE_URL` in Vercel's Preview environment **for that git branch only**.
+- At most **8** preview databases per venture. When the cap is reached, branches of closed PRs are reclaimed first;
+  otherwise the preview is refused with a clear message.
+- **Cleanup:** when a PR closes (GitHub webhook, or the repository watch every few minutes), its Neon branch and
+  branch-scoped Vercel variables are deleted (`repo/cloud-cleanup.ts`). The default branch is never touched.
+- Production databases are never created, changed or deleted by the studio.
+- No Neon key and the app needs Postgres → the preview step refuses ("add NEON_API_KEY") instead of deploying an app
+  without a database.
+
+### What to create
+
+1. <https://console.neon.tech> → sign up (Free) → **Account settings → API keys → Create new API key**.
+2. Put it in `.env` as `NEON_API_KEY` (or Integrations → Neon Postgres). One key for all ventures.
+3. Only if your personal key belongs to several Neon organizations: `NEON_ORG_ID` (`org-…`). Otherwise the first
+   organization is used automatically.
+
+| Field | Env | Secret |
+|---|---|---|
+| API key | `NEON_API_KEY` | yes |
+| Organization ID | `NEON_ORG_ID` | no |
 
 ### What to create
 
@@ -293,10 +368,16 @@ Docs: <https://docs.stripe.com/api>
 
 ---
 
-## Figma — phase 8
+## Figma — live
 
 **Enables:** the CDO reads a Figma file's design tokens and, on an **Enterprise** plan, pushes the design
 system's tokens back as Figma variables. You approve every push.
+
+**How to use:** venture → Pipeline tab → **Design source (Figma)** → paste the file link (the file must be shared with
+the token's account) → choose Styles (any plan) or Variables (Enterprise). Before designing, the CDO's stage reads the
+file through the gateway (logged) and designs from those tokens. Tick **push approved tokens** (Enterprise) and, after
+you approve the design, two push actions (Colors with Light/Dark modes, and the spacing / radius / type scale) ask you
+for approval with the exact values.
 
 ### What to create
 

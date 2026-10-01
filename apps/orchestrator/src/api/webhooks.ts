@@ -1,12 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { IncidentSeverity } from "@vsos/shared";
 import { products, toolInvocations } from "@vsos/db";
 import type { Container } from "../container.js";
 import { ingestRepoEvent, parseGithubRepoEvent } from "../repo/revisions.js";
 import { dispatchIncident, resolveIncidentByChange } from "../heal/dispatch.js";
+import { cleanupPreviewDatabases } from "../repo/cloud-cleanup.js";
 
 /** HMAC-SHA256 hex of the raw body, compared in constant time. */
 export function validSignature(secret: string, rawBody: string, provided: string | undefined, prefix = ""): boolean {
@@ -36,7 +37,7 @@ export async function registerWebhooks(app: FastifyInstance, c: Container) {
         return reply.code(401).send({ error: "invalid signature" });
       }
       const event = req.headers["x-github-event"];
-      const payload = JSON.parse(raw) as { action?: string; pull_request?: { number: number; merged: boolean; merge_commit_sha: string | null }; repository?: { full_name: string } };
+      const payload = JSON.parse(raw) as { action?: string; pull_request?: { number: number; merged: boolean; merge_commit_sha: string | null; head?: { ref?: string } }; repository?: { full_name: string } };
       const repoEvent = parseGithubRepoEvent(typeof event === "string" ? event : undefined, payload);
       if (repoEvent) await ingestRepoEvent({ db: c.db, runs: c.runs, events: c.events }, repoEvent);
       if (event === "pull_request" && payload.action === "closed" && payload.pull_request && payload.repository) {
@@ -59,6 +60,12 @@ export async function registerWebhooks(app: FastifyInstance, c: Container) {
             message: `${merged ? "Merged" : "Closed without merge"}: ${change.title} (PR #${payload.pull_request.number})`,
             data: { changeId: change.id },
           });
+        }
+        // The closed PR's preview database and branch-scoped variables go with it.
+        const headRef = payload.pull_request.head?.ref;
+        if (headRef) {
+          const ventures = await c.db.select({ id: products.id }).from(products).where(sql`lower(${products.repoUrl}) = lower(${`https://github.com/${payload.repository.full_name}`})`);
+          for (const v of ventures) await cleanupPreviewDatabases(c, v.id, { onlyBranch: headRef }).catch((err: unknown) => c.log.warn({ err }, "preview database cleanup failed"));
         }
       }
       return reply.code(202).send({ ok: true });

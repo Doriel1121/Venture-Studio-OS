@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { ActionDecision, ActionOutcome, ToolRisk } from "@vsos/shared";
-import { approvals, toolInvocations, type Database } from "@vsos/db";
+import { approvals, products, toolInvocations, type Database } from "@vsos/db";
 import { AppError, NotFoundError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { EventBus } from "../services/events.js";
@@ -67,6 +67,18 @@ export class ActionGateway {
         if (!this.assets) throw new Error("No asset store configured");
         return this.assets.saveFile({ ...file, productId: ctx.productId, runId: ctx.runId, taskId: ctx.taskId, toolInvocationId: invocationId });
       },
+      ventureSettings: async () => {
+        if (!ctx.productId) return null;
+        const [p] = await this.db.select({ settings: products.settings }).from(products).where(eq(products.id, ctx.productId));
+        return (p?.settings as Record<string, unknown> | undefined) ?? null;
+      },
+      saveCloudState: async (patch) => {
+        if (!ctx.productId) return;
+        const [p] = await this.db.select({ settings: products.settings }).from(products).where(eq(products.id, ctx.productId));
+        const settings = (p?.settings ?? {}) as Record<string, unknown>;
+        const cloud = { ...((settings.cloud as Record<string, unknown> | undefined) ?? {}), ...patch };
+        await this.db.update(products).set({ settings: { ...settings, cloud } }).where(eq(products.id, ctx.productId));
+      },
     };
   }
 
@@ -105,6 +117,13 @@ export class ActionGateway {
     // 3. Kill switch.
     const ks = await this.killSwitch.state();
     if (ks.engaged) return this.deny(base, "denied_kill_switch", `Kill switch engaged${ks.reason ? `: ${ks.reason}` : ""}`);
+
+    // 3b. Live mode never fakes an outcome: a tool that cannot really run is refused (with the reason), not simulated.
+    if (this.options.mode === "live") {
+      const conn = await this.connections.resolve(this.registry.integration(tool.integration), ctx.productId);
+      if (!tool.execute) return this.deny(base, "denied_policy", `${tool.title} is not available yet: the ${tool.integration} integration has no live adapter in this version. Nothing was done.`);
+      if (conn.source === null) return this.deny(base, "denied_policy", `${tool.integration} is not connected: add its credentials (Integrations → ${tool.integration}) to use ${tool.title}. Nothing was done.`);
+    }
 
     // 4. Least privilege.
     if (ctx.agentRole && !tool.allowedRoles.includes(ctx.agentRole)) {

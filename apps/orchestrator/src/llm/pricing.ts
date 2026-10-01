@@ -56,7 +56,7 @@ export class PriceBook {
   }
 
   has(model: Pick<ModelRef, "provider" | "model">): boolean {
-    return `${model.provider}:${model.model}` in this.prices || model.provider === "mock";
+    return `${model.provider}:${model.model}` in this.prices || model.provider === "mock" || model.provider === "ollama";
   }
 
   /** Returns cost in USD. Unknown models cost 0 — callers should warn (see ModelGateway). */

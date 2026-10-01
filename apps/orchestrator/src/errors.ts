@@ -47,6 +47,13 @@ export class ModelRefusalError extends AppError {
   }
 }
 
+/** The process executing a run stopped mid-step (restart, deploy, crash): found by RunRecovery.reconcile. */
+export class RunInterruptedError extends AppError {
+  constructor(runId: string) {
+    super(`Run ${runId} was interrupted: the process executing it stopped`, "run_interrupted", 503);
+  }
+}
+
 export class RunCancelledError extends AppError {
   constructor(runId: string) {
     super(`Run ${runId} was cancelled`, "run_cancelled", 409);

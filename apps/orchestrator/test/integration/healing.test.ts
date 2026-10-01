@@ -33,6 +33,36 @@ const deps = () => ({ db: c.db, runs: c.runs, events: c.events });
 const sentry = (productId: string, fingerprint = "issue-1") =>
   c.trail.upsertIncident({ productId, source: "sentry", fingerprint, title: "TypeError: Cannot read properties of undefined (reading 'variants')", severity: "high", culprit: "src/app/api/experiments/[id]/route.ts in GET", evidence: "TypeError at GET (src/app/api/experiments/[id]/route.ts:18:32)" });
 
+describe("interrupted runs", () => {
+  it("resumes a run left 'running' by a stopped process, but never one that is really executing", async () => {
+    const productId = await venture();
+    const stale = new Date(Date.now() - 5 * 60_000);
+    const mk = async () => {
+      const [r] = await c.db.insert(workflowRuns).values({ productId, graph: "build", threadId: crypto.randomUUID(), status: "running", currentNode: "cdo:act", goal: "g", updatedAt: stale }).returning();
+      return r!.id;
+    };
+    const orphan = await mk();
+    const live = await mk();
+    // The live run's executor holds its lock (as WorkflowEngine.withRunLock does).
+    const holder = await c.pool.connect();
+    await holder.query("SELECT pg_advisory_lock(hashtext($1))", [`run:${live}`]);
+    try {
+      const recovered = await c.recovery.reconcileInterrupted();
+      expect(recovered).toContain(orphan);
+      expect(recovered).not.toContain(live);
+    } finally {
+      await holder.query("SELECT pg_advisory_unlock(hashtext($1))", [`run:${live}`]);
+      holder.release();
+    }
+    const [o] = await c.db.select().from(workflowRuns).where(eq(workflowRuns.id, orphan));
+    expect(o!.status).toBe("failed");
+    expect(o!.failure).toMatchObject({ category: "interrupted", node: "cdo:act", autoRetries: 1 });
+    expect((c.queue as InlineWorkflowQueue).delayed).toContainEqual(expect.objectContaining({ kind: "retry", runId: orphan }));
+    const [l] = await c.db.select().from(workflowRuns).where(eq(workflowRuns.id, live));
+    expect(l!.status).toBe("running");
+  });
+});
+
 describe("auto-healing", () => {
   it("asks first, heals through a CEO-approved fix, resolves on merge and re-heals a regression", async () => {
     const productId = await venture();

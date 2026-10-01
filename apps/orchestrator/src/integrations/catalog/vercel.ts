@@ -3,7 +3,7 @@ import type { AnyToolDefinition, IntegrationDefinition } from "../../actions/typ
 import { defineTool, md, mockId, probe } from "./util.js";
 
 /**
- * Vercel — preview and production deployments (live adapter: phase 6).
+ * Vercel — preview and production deployments (live adapter: catalog/vercel-live.ts).
  * Safety model: agents may only create *preview* deployments; production changes (promote / rollback)
  * are system-initiated, previewed with the exact deployment ids, and need the CEO by default.
  */
@@ -137,6 +137,7 @@ const deployPreview = defineTool({
       `| Target | **preview** (unique URL, no production alias) |`,
       ``,
       `Environment variables used: the project's *Preview* environment only.`,
+      `If the Vercel project does not exist yet, it is created and linked to \`${md(i.repo)}\` (the Vercel GitHub app must have access to the repository).`,
     ].join("\n"),
   mock: (i) => {
     const id = mockId("dpl_", i, 20);

@@ -1,6 +1,6 @@
 import type { MessageKey, Translate } from "@/i18n/translator";
 
-const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", gemini: "Gemini", cohere: "Cohere" };
+const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", gemini: "Gemini", cohere: "Cohere", ollama: "Ollama (local)" };
 
 /** Brand names stay as-is; the simulation provider is translated. */
 export function providerLabel(t: Translate, provider: string): string {

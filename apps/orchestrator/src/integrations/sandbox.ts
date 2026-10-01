@@ -32,7 +32,7 @@ export function commandViolation(command: string): string | null {
 const FileChange = z.object({ path: z.string().min(1).max(300), action: z.enum(["create", "modify", "delete"]), content: z.string().nullable() });
 type FileChange = z.infer<typeof FileChange>;
 
-function run(bin: string, args: string[], timeoutMs: number): Promise<{ code: number; out: string; timedOut: boolean; ms: number }> {
+export function run(bin: string, args: string[], timeoutMs: number): Promise<{ code: number; out: string; timedOut: boolean; ms: number }> {
   const started = Date.now();
   return new Promise((resolve) => {
     execFile(bin, args, { timeout: timeoutMs, maxBuffer: 20 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
@@ -45,7 +45,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<{ code: nu
 }
 
 /** Pulls the image up front (first E2E pull is ~2 GB) so it never eats into a step's timeout. */
-async function ensureImage(image: string): Promise<void> {
+export async function ensureImage(image: string): Promise<void> {
   if ((await run("docker", ["image", "inspect", image], 30_000)).code === 0) return;
   const pull = await run("docker", ["pull", image], 45 * 60_000);
   if (pull.code !== 0) throw new Error(`Could not pull sandbox image ${image}: ${pull.out.slice(-300)}`);
@@ -55,14 +55,14 @@ export async function dockerAvailable(): Promise<boolean> {
   return (await run("docker", ["version", "--format", "{{.Server.Version}}"], 15_000)).code === 0;
 }
 
-function detectInstall(files: Set<string>): string {
+export function detectInstall(files: Set<string>): string {
   if (files.has("pnpm-lock.yaml")) return "pnpm install --frozen-lockfile";
   if (files.has("yarn.lock")) return "yarn install --frozen-lockfile";
   if (files.has("package-lock.json")) return "npm ci";
   return "npm install";
 }
 
-const corepack = (command: string) => (/^(pnpm|yarn)/.test(command) ? `corepack enable --install-directory /tmp/bin && PATH=/tmp/bin:$PATH ${command}` : command);
+export const corepack = (command: string) => (/^(pnpm|yarn)/.test(command) ? `corepack enable --install-directory /tmp/bin && PATH=/tmp/bin:$PATH ${command}` : command);
 
 /** Clone on the host (token stripped afterwards), apply the change set. Paths are pre-guarded against traversal. */
 async function prepareWorkspace(i: { repoUrl: string | null; baseBranch: string | null; files: FileChange[] }, ctx: ExecuteContext): Promise<string> {

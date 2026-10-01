@@ -1,8 +1,22 @@
 import { duplicateIds, findCycle, uncitedUrls, unknownRefs } from "../common.js";
 import { readUpstream } from "../contracts.js";
 import type { AgentContext } from "../types.js";
-import { CONTRAST_MINIMUM, contrastRatio, isHex } from "./contrast.js";
+import { CONTRAST_MINIMUM, contrastRatio, isHex, nearestPassingShade } from "./contrast.js";
 import type { DesignSpec } from "./schema.js";
+
+/**
+ * Contrast ratios are derived from the two hex values: computed here rather than trusted from the model (which
+ * cannot do the WCAG arithmetic reliably). Whether a color passes its requirement is still validated below.
+ */
+export function normalizeDesignSpec(o: DesignSpec): DesignSpec {
+  const byId = new Map(o.designTokens.colors.map((c) => [c.id, c]));
+  const colors = o.designTokens.colors.map((c) => {
+    const bg = c.pairedBackgroundTokenId ? byId.get(c.pairedBackgroundTokenId) : undefined;
+    if (!bg || bg.id === c.id) return c;
+    return { ...c, contrastRatioLight: contrastRatio(c.lightHex, bg.lightHex) ?? c.contrastRatioLight, contrastRatioDark: contrastRatio(c.darkHex, bg.darkHex) ?? c.contrastRatioDark };
+  });
+  return { ...o, designTokens: { ...o.designTokens, colors } };
+}
 
 /** WCAG 2.2 AA success criteria every OptiFlow-style dashboard spec must address explicitly. */
 export const REQUIRED_WCAG_CRITERIA = ["1.4.3", "1.4.11", "1.4.1", "2.1.1", "2.4.7", "2.4.11", "2.5.8", "4.1.2", "4.1.3"] as const;
@@ -100,7 +114,13 @@ export function validateDesignSpec(o: DesignSpec, ctx: AgentContext): string[] {
       if (declared === null) issues.push(`Color ${c.id} (${theme}) must declare its contrast ratio (actual ${actual}:1 vs ${bg.id})`);
       else if (Math.abs(declared - actual) > CONTRAST_TOLERANCE)
         issues.push(`Color ${c.id} (${theme}) declares contrast ${declared}:1 but ${fg} on ${bgHex} is ${actual}:1`);
-      if (actual < min) issues.push(`Color ${c.id} (${theme}) fails ${c.contrastRequirement}: ${fg} on ${bgHex} is ${actual}:1 (< ${min}:1)`);
+      if (actual < min) {
+        const fix = nearestPassingShade(fg, bgHex, min);
+        issues.push(
+          `Color ${c.id} (${theme}) fails ${c.contrastRequirement}: ${fg} on ${bgHex} is ${actual}:1 (< ${min}:1)` +
+            (fix ? `. Nearest passing shade of the same hue: ${fix.hex} (${fix.ratio}:1)` : ""),
+        );
+      }
     }
   }
 

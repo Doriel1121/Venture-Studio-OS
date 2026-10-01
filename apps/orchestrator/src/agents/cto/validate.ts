@@ -12,6 +12,42 @@ const STRIDE = [
   "elevation_of_privilege",
 ] as const;
 
+/** Reference fields that point at components (by name: componentId, consumerComponentIds, …; relatedIds lists components, ADRs or work items, never APIs). */
+const COMPONENT_REF = /component/i;
+
+/**
+ * A component and an API sharing an id (models like to call the "links API" component `api-links`) is a labelling
+ * clash, not a design choice: every reference field names the kind it points at, so the component is renamed to a
+ * `cmp-` id and all component references follow. Both entities and all links are kept.
+ */
+export function normalizeArchitecture(o: ArchitectureOutput): ArchitectureOutput {
+  const apiIds = new Set(o.apis.map((a) => a.id));
+  const taken = new Set<string>();
+  const walkIds = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walkIds);
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) (k === "id" && typeof x === "string" ? taken.add(x) : walkIds(x));
+  };
+  walkIds(o);
+  const rename = new Map<string, string>();
+  for (const c of o.components) {
+    if (!apiIds.has(c.id)) continue;
+    let next = `cmp-${c.id.replace(/^api-/, "")}`;
+    for (let n = 2; taken.has(next); n++) next = `cmp-${c.id.replace(/^api-/, "")}-${n}`;
+    taken.add(next);
+    rename.set(c.id, next);
+  }
+  if (!rename.size) return o;
+  const remap = (key: string, v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map((x) => remap(key, x));
+    if (typeof v === "string") return (COMPONENT_REF.test(key) || key === "relatedIds") && rename.has(v) ? rename.get(v) : v;
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remap(k, x)]));
+    return v;
+  };
+  const out = remap("", o) as ArchitectureOutput;
+  out.components = out.components.map((c, i) => (rename.has(o.components[i]!.id) ? { ...c, id: rename.get(o.components[i]!.id)! } : c));
+  return out;
+}
+
 export function validateArchitecture(o: ArchitectureOutput, ctx: AgentContext): string[] {
   const issues: string[] = [];
   const refs = (label: string, list: string[], known: Iterable<string>) => {
@@ -24,15 +60,21 @@ export function validateArchitecture(o: ArchitectureOutput, ctx: AgentContext): 
   };
 
   // ─── Ids ────────────────────────────────────────────────────────────────
-  dups("component/api/work item/ADR/entity/flow", [
-    ...o.components,
-    ...o.apis,
-    ...o.workItems,
-    ...o.decisions,
-    ...o.dataModel.entities,
-    ...o.eventFlows,
-    ...o.externalDependencies,
-  ]);
+  // One id space across entity kinds; the message names the kinds that collide so a revision can fix the right one.
+  const kinds: Array<[string, Array<{ id: string }>]> = [
+    ["component", o.components],
+    ["api", o.apis],
+    ["work item", o.workItems],
+    ["ADR", o.decisions],
+    ["entity", o.dataModel.entities],
+    ["event flow", o.eventFlows],
+    ["external dependency", o.externalDependencies],
+  ];
+  const owners = new Map<string, string[]>();
+  for (const [kind, items] of kinds) for (const { id } of items) owners.set(id, [...(owners.get(id) ?? []), kind]);
+  for (const [id, by] of owners) {
+    if (by.length > 1) issues.push(`Duplicate id ${id}, used by: ${by.join(", ")}. Ids are shared across components, APIs, work items, ADRs, entities, flows and dependencies: give each its own id with a kind prefix (e.g. cmp-, api-, wi-, adr-, ent-, flow-, dep-)`);
+  }
   dups("quality attribute/constraint", [...o.qualityAttributes, ...o.constraints]);
   dups("tech stack", o.techStack);
   dups("threat", o.security.threatModel);

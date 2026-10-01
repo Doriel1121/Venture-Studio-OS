@@ -29,3 +29,23 @@ export function contrastRatio(fg: string, bg: string): number | null {
 }
 
 export const CONTRAST_MINIMUM = { text_4_5: 4.5, large_text_3: 3, ui_3: 3, none: 0 } as const;
+
+const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+
+/**
+ * The closest shade of `fg` (same hue, mixed toward black or white, whichever the background needs) that reaches
+ * `min` against `bg`, or null when none does. Used to tell the model exactly how to fix a failing color.
+ */
+export function nearestPassingShade(fg: string, bg: string, min: number): { hex: string; ratio: number } | null {
+  if (!isHex(fg) || !isHex(bg)) return null;
+  const n = Number.parseInt(fg.slice(1), 16);
+  const rgb = [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  const target = relativeLuminance(bg) > 0.18 ? 0 : 255; // light background → darken, dark → lighten
+  for (let step = 1; step <= 100; step++) {
+    const t = step / 100;
+    const hex = toHex(rgb.map((v) => v + (target - v) * t));
+    const ratio = contrastRatio(hex, bg)!;
+    if (ratio >= min) return { hex, ratio };
+  }
+  return null;
+}

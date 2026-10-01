@@ -11,15 +11,17 @@ export type ModelSlot = AgentRole | "web_research";
  *   xAI     → Researcher, CMO (social/trend analysis, organic copy).
  * Every slot is overridable with MODEL_<ROLE>=provider:model.
  */
+// Output limits: artifacts are large structured JSON (a design spec for a small app is ~35k tokens with every UI string),
+// so the artifact-writing roles get 64k, which every configured provider accepts. Unused headroom costs nothing.
 const DEFAULTS: Record<ModelSlot, ModelRef> = {
-  researcher: { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 32_000 },
-  cpo: { provider: "openai", model: "gpt-5", effort: "high", maxOutputTokens: 32_000 },
-  cdo: { provider: "openai", model: "gpt-5", effort: "high", maxOutputTokens: 32_000 },
-  cto: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 48_000 },
+  researcher: { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 64_000 },
+  cpo: { provider: "openai", model: "gpt-5", effort: "high", maxOutputTokens: 64_000 },
+  cdo: { provider: "openai", model: "gpt-5", effort: "high", maxOutputTokens: 64_000 },
+  cto: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 64_000 },
   dev: { provider: "anthropic", model: "claude-sonnet-5", effort: "xhigh", maxOutputTokens: 64_000 },
-  cmo: { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 32_000 },
+  cmo: { provider: "xai", model: "grok-4", effort: "high", maxOutputTokens: 64_000 },
   critic: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 16_000 },
-  devops: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 32_000 },
+  devops: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 64_000 },
   // Large ranges (100+ files) produce long analyses; Gemini also counts thinking tokens against this limit.
   analyst: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 64_000 },
   sre: { provider: "anthropic", model: "claude-sonnet-5", effort: "high", maxOutputTokens: 64_000 },
@@ -40,16 +42,25 @@ const ENV_KEYS: Record<ModelSlot, keyof AppConfig> = {
   web_research: "MODEL_WEB_RESEARCH",
 };
 
-const PROVIDERS: ProviderName[] = ["anthropic", "openai", "xai", "gemini", "cohere", "mock"];
+const PROVIDERS: ProviderName[] = ["anthropic", "openai", "xai", "gemini", "cohere", "ollama", "mock"];
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+
+/** Splits `provider:model[:effort]`; the model may itself contain colons (Ollama tags such as qwen2.5:7b). */
+export function splitModelSpec(spec: string): { provider: string; model: string; effort: string | undefined } {
+  const parts = spec.trim().split(":");
+  const last = parts.length > 2 ? parts[parts.length - 1]! : undefined;
+  const effort = last && EFFORTS.includes(last as Effort) ? last : undefined;
+  return { provider: parts[0] ?? "", model: parts.slice(1, effort ? -1 : undefined).join(":"), effort };
+}
 
 /** Parses `provider:model[:effort]`. */
 export function parseModelSpec(spec: string, fallback: ModelRef): ModelRef {
-  const [provider, model, effort] = spec.split(":");
+  const { provider, model, effort } = splitModelSpec(spec);
   if (!provider || !model || !PROVIDERS.includes(provider as ProviderName)) {
     throw new Error(`Invalid model spec "${spec}" — expected provider:model[:effort]`);
   }
-  if (effort && !EFFORTS.includes(effort as Effort)) throw new Error(`Invalid effort "${effort}" in "${spec}"`);
+  // Only Ollama tags contain colons; elsewhere a third part must be a valid effort (catches typos like ":hihg").
+  if (!effort && provider !== "ollama" && model.includes(":")) throw new Error(`Invalid effort "${model.split(":").pop()}" in "${spec}"`);
   return {
     provider: provider as ProviderName,
     model,
@@ -76,6 +87,7 @@ export class ModelRegistry {
       xai: config.XAI_API_KEY,
       gemini: config.GEMINI_API_KEY,
       cohere: config.COHERE_API_KEY,
+      ollama: config.OLLAMA_BASE_URL,
     };
     this.mockMode = config.LLM_MODE === "mock";
     this.slots = {} as Record<ModelSlot, ModelRef>;
@@ -96,6 +108,18 @@ export class ModelRegistry {
     }
     this.base = { ...this.slots };
     this.sources = { ...this.baseSource };
+    if (config.MODEL_FALLBACK && !this.mockMode) {
+      const ref = parseModelSpec(config.MODEL_FALLBACK, { provider: "mock", model: "mock", effort: "medium", maxOutputTokens: 16_000 });
+      if (!this.keyFor[ref.provider as Exclude<ProviderName, "mock">]) throw new Error(`MODEL_FALLBACK uses provider "${ref.provider}" but it is not configured (API key or OLLAMA_BASE_URL).`);
+      this.fallbackRef = ref;
+    }
+  }
+
+  private fallbackRef: ModelRef | null = null;
+
+  /** The model used when a role's own model is out of quota, rate limited or overloaded (MODEL_FALLBACK), or null. */
+  fallback(): ModelRef | null {
+    return this.fallbackRef;
   }
 
   get(slot: ModelSlot): ModelRef {
@@ -121,7 +145,7 @@ export class ModelRegistry {
   /** Parses a spec for a slot, keeping the slot's configured effort and output limit when the spec omits them. */
   resolve(slot: ModelSlot, spec: string): ModelRef {
     const ref = parseModelSpec(spec, this.base[slot]);
-    return spec.split(":").length < 3 ? { ...ref, effort: this.base[slot].effort } : ref;
+    return splitModelSpec(spec).effort ? ref : { ...ref, effort: this.base[slot].effort };
   }
 
   /**

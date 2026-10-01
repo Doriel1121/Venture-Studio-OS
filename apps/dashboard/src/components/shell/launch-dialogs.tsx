@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, GitMerge, Rocket } from "lucide-react";
+import { ChevronDown, GitMerge, Rocket, FolderGit2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createVenture, launchRun } from "@/app/actions";
@@ -137,6 +137,18 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
               })}
             </div>
           </Field>
+
+          {graph !== "growth" && (stages.includes("dev") || stages.includes("devops")) && ventures.find((v) => v.id === venture)?.repoUrl === null && (
+            <p className="flex items-start gap-2 rounded-xl border border-warning/35 bg-warning/[0.07] px-3 py-2 text-[12.5px] leading-relaxed text-ink-1">
+              <FolderGit2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+              <span>
+                {t("runs:launch.noRepo")}{" "}
+                <a href={`/ventures/${venture}?tab=pipeline`} className="font-medium text-accent hover:underline" onClick={onClose}>
+                  {t("runs:launch.noRepoLink")}
+                </a>
+              </span>
+            </p>
+          )}
 
           <Field label={t("runs:launch.goal")}>
             <Textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t("runs:launch.goalPlaceholder")} rows={3} />

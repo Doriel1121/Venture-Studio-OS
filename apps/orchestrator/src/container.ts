@@ -12,6 +12,7 @@ import { ModelRegistry } from "./llm/model-registry.js";
 import { PriceBook } from "./llm/pricing.js";
 import { AnthropicProvider } from "./llm/providers/anthropic.js";
 import { CohereProvider } from "./llm/providers/cohere.js";
+import { OllamaProvider } from "./llm/providers/ollama.js";
 import { GeminiProvider } from "./llm/providers/gemini.js";
 import { MockProvider } from "./llm/providers/mock.js";
 import { OpenAICompatibleProvider } from "./llm/providers/openai-compatible.js";
@@ -34,6 +35,8 @@ import { buildToolRegistry } from "./integrations/index.js";
 import { AssetStore } from "./services/assets.js";
 import { ModelHealthService } from "./health/model-health.js";
 import { RunRecovery } from "./health/recovery.js";
+import { PreviewService } from "./preview/service.js";
+import { RepoService } from "./repo/repo-service.js";
 
 export interface ContainerOverrides {
   log?: Logger;
@@ -64,13 +67,14 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
       providers.gemini = new GeminiProvider(config.GEMINI_API_KEY, fallbacks);
     }
     if (config.COHERE_API_KEY) providers.cohere = new CohereProvider(config.COHERE_API_KEY);
+    if (config.OLLAMA_BASE_URL) providers.ollama = new OllamaProvider(config.OLLAMA_BASE_URL, config.OLLAMA_NUM_CTX);
   }
 
   const events = new EventBus(db, redis, log);
   const budget = new BudgetService(db, config.RUN_COST_LIMIT_USD);
   const models = new ModelRegistry(config);
   const prices = new PriceBook(config.MODEL_PRICING_JSON);
-  const gateway = new ModelGateway(providers, prices, budget, db, events, log);
+  const gateway = new ModelGateway(providers, prices, budget, db, events, log, models.fallback());
   const embedder = overrides.embedder ?? createEmbedder(config, gateway, prices, budget);
   const memory = new MemoryService(db, embedder, log);
   const store = new WorkflowStore(db);
@@ -112,12 +116,16 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
   const runs = new RunService(db, queue, budget, events, actions);
 
   // Studio self-healing: diagnosed failures with automatic recovery, and model health with verified switches.
-  const recovery = new RunRecovery(db, engine, store, queue, log);
+  const recovery = new RunRecovery(db, engine, store, queue, log, pool);
   const modelHealth = new ModelHealthService(db, models, providers, events, log, {
     live: config.LLM_MODE === "live",
     geminiFallbacks: config.GEMINI_FALLBACK_MODELS.split(",").map((m) => m.trim()).filter(Boolean),
   });
   await modelHealth.loadOverrides().catch((err) => log.warn({ err }, "could not load model overrides"));
+
+  // Venture workspace: the repository (verify / connect / create) and local playground previews.
+  const repos = new RepoService(db, connections, tools, actions, trail, events, { actionsMode: overrides.actionsMode ?? config.ACTIONS_MODE, fetchImpl: overrides.fetchImpl });
+  const previews = new PreviewService(db, connections, tools, killSwitch, events, log, { assetsDir: config.ASSETS_DIR, maxActive: config.PREVIEW_MAX_ACTIVE, maxPerProduct: 2, memory: config.PREVIEW_MEMORY, cpus: config.PREVIEW_CPUS, fetchImpl: overrides.fetchImpl });
 
   return {
     config,
@@ -148,6 +156,8 @@ export async function createContainer(config: AppConfig, overrides: ContainerOve
     assets,
     recovery,
     modelHealth,
+    repos,
+    previews,
     async close() {
       await queue.close();
       await Promise.allSettled([redis.quit(), pool.end()]);

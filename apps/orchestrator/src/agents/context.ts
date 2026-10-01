@@ -131,6 +131,12 @@ ${json(ctx.blueprint)}`,
   }
 
   if (ctx.revision) add("revision", renderRevision(ctx.revision));
+  if (ctx.figma) {
+    add(
+      "figma_design_tokens",
+      `Existing design tokens from the venture's Figma file "${ctx.figma.fileName}" (${ctx.figma.source}). Designers already use these: reuse their names and values where they fit, and explain every deviation.\n${json(ctx.figma.tokens.slice(0, 300))}`,
+    );
+  }
   if (ctx.workItem) add("work_item", json(ctx.workItem));
   if (ctx.codebase) add("codebase", renderCodebase(ctx.codebase));
 

@@ -31,10 +31,16 @@ if (config.PROCESS_ROLE !== "api") {
   watcher = new RepoWatcher(c, config.REPO_WATCH_INTERVAL_SEC * 1000);
   watcher.start();
   c.modelHealth.start(config.MODEL_HEALTH_INTERVAL_MIN * 60_000);
+  // Runs cut off by a restart / crash are resumed instead of staying "running" forever.
+  c.recovery.start();
 }
 
 const app = config.PROCESS_ROLE !== "worker" ? await buildServer(c) : undefined;
-if (app) await app.listen({ port: config.ORCHESTRATOR_PORT, host: "0.0.0.0" });
+if (app) {
+  await app.listen({ port: config.ORCHESTRATOR_PORT, host: "0.0.0.0" });
+  // Previews are started from the API: this process owns their lifecycle (expiry, kill switch, crashed apps).
+  c.previews.startSweeper();
+}
 
 let shuttingDown = false;
 async function shutdown(signal: string) {
@@ -44,6 +50,8 @@ async function shutdown(signal: string) {
   // Stop taking work first; in-flight graph steps are checkpointed and resume on another worker.
   watcher?.stop();
   c.modelHealth.stop();
+  c.recovery.stop();
+  c.previews.stopTimer();
   await Promise.allSettled([worker?.close(), app?.close()]);
   await c.close();
   process.exit(0);

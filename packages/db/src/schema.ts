@@ -573,6 +573,52 @@ export const systemSettings = pgTable("system_settings", {
 });
 
 /**
+ * Local playground environments: a venture's app built from a branch, pull request or change set and served on
+ * 127.0.0.1 for the CEO to try before anything ships. Containers are labelled with the preview id and removed on stop.
+ */
+export const previews = pgTable(
+  "previews",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** branch | pull_request | change_set */
+    sourceKind: text("source_kind").notNull(),
+    /** Branch name, PR number, or artifact / task id of the change set. */
+    sourceRef: text("source_ref").notNull(),
+    sourceLabel: text("source_label").notNull(),
+    commitSha: text("commit_sha"),
+    /** starting | ready | failed | stopped | expired */
+    status: text("status").notNull().default("starting"),
+    /** clone | database | install | setup | start | health | ready */
+    phase: text("phase").notNull().default("clone"),
+    url: text("url"),
+    hostPort: integer("host_port"),
+    containerName: text("container_name").notNull(),
+    networkName: text("network_name").notNull(),
+    dbContainer: text("db_container"),
+    workspace: text("workspace"),
+    logPath: text("log_path").notNull(),
+    profile: jsonb("profile").$type<Record<string, unknown>>().notNull(),
+    /** Runs agent code the CEO has not approved yet (acknowledged explicitly when started). */
+    unapproved: boolean("unapproved").notNull().default(false),
+    error: text("error"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("previews_product_time_idx").on(t.productId, t.createdAt.desc()),
+    index("previews_status_idx").on(t.status),
+    check("previews_status_chk", sql`${t.status} in ('starting', 'ready', 'failed', 'stopped', 'expired')`),
+    check("previews_source_chk", sql`${t.sourceKind} in ('branch', 'pull_request', 'change_set')`),
+  ],
+);
+
+/**
  * Binary outputs (UI recordings, screenshots, test reports) stored on disk / object storage, not in Postgres.
  * `storageKey` is relative to ASSETS_DIR; `sha256` lets anyone verify the file was not altered.
  */

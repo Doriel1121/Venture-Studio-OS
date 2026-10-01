@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { ACCENT_COOKIE, LOCALE_COOKIE, isAccent, isLocale } from "@/i18n/config";
 import { ApiError, orchestrator } from "@/lib/api";
-import type { AgentRole, Approval, HealingPolicy, MemoryKind, MemoryScope, ModelsOverview, RepoRevision, RevisionPolicy, Run, WorkflowGraph } from "@/lib/types";
+import type { AgentRole, Approval, HealingPolicy, MemoryKind, MemoryScope, ModelsOverview, PreviewCandidate, PreviewProfile, PreviewRow, PreviewSource, PreviewSources, PreviewState, RepoAccessReport, RepoRevision, RepoSetup, RevisionPolicy, Run, WorkflowGraph } from "@/lib/types";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -130,4 +130,87 @@ export async function recordMetrics(id: string, input: { mrrUsd: number; activeU
 
 export async function teachMemory(input: { scope: MemoryScope; productId?: string | null; agentRole?: AgentRole | null; kind: MemoryKind; content: string; tags?: string[] }) {
   return wrap(() => orchestrator<{ id: string; merged: boolean }>("/memories", { method: "POST", json: input }));
+}
+
+// ─── Venture workspace (repository + previews) ─────────────────────────────────
+// Reads skip revalidation: they are polled while a preview builds.
+async function read<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (err) {
+    return { ok: false, error: err instanceof ApiError ? err.message : "Unexpected error" };
+  }
+}
+
+export async function getRepoSetup(productId: string) {
+  return read(() => orchestrator<RepoSetup>(`/products/${productId}/repo`));
+}
+export async function verifyRepo(productId: string, repoUrl: string) {
+  return read(() => orchestrator<RepoAccessReport>(`/products/${productId}/repo/verify`, { method: "POST", json: { repoUrl } }));
+}
+export async function connectRepo(productId: string, repoUrl: string, force = false) {
+  return wrap(() => orchestrator<RepoAccessReport>(`/products/${productId}/repo`, { method: "PUT", json: { repoUrl, force } }));
+}
+export async function disconnectRepo(productId: string) {
+  return wrap(() => orchestrator<undefined>(`/products/${productId}/repo`, { method: "DELETE" }));
+}
+export async function createRepo(productId: string, input: { owner: string | null; name: string; description: string | null; private: boolean }) {
+  return wrap(() => orchestrator<RepoAccessReport>(`/products/${productId}/repo/create`, { method: "POST", json: input }));
+}
+export async function initializeRepo(productId: string) {
+  return wrap(() => orchestrator<RepoAccessReport>(`/products/${productId}/repo/initialize`, { method: "POST", json: {} }));
+}
+export async function getPreviewState(productId: string) {
+  return read(() => orchestrator<PreviewState>(`/products/${productId}/preview`));
+}
+export async function getPreviewSources(productId: string) {
+  return read(() => orchestrator<PreviewSources>(`/products/${productId}/preview/sources`));
+}
+export async function detectPreview(productId: string) {
+  return read(() => orchestrator<{ candidates: PreviewCandidate[]; truncated: boolean; defaultBranch: string }>(`/products/${productId}/preview/detect`, { method: "POST", json: {} }));
+}
+export async function savePreviewProfile(productId: string, profile: PreviewProfile) {
+  return read(() => orchestrator<PreviewProfile>(`/products/${productId}/preview/profile`, { method: "PUT", json: profile }));
+}
+export async function startPreview(productId: string, source: PreviewSource, acknowledgeUnapproved = false) {
+  return read(() => orchestrator<PreviewRow>(`/products/${productId}/previews`, { method: "POST", json: { source, acknowledgeUnapproved } }));
+}
+export async function stopPreview(id: string) {
+  return read(() => orchestrator<PreviewRow>(`/previews/${id}/stop`, { method: "POST", json: {} }));
+}
+export async function extendPreview(id: string, minutes = 60) {
+  return read(() => orchestrator<PreviewRow>(`/previews/${id}/extend`, { method: "POST", json: { minutes } }));
+}
+export async function getPreviewLogs(id: string) {
+  return read(() => orchestrator<{ build: string; app: string }>(`/previews/${id}/logs?tail=400`));
+}
+export async function sendPreviewFeedback(id: string, input: { kind: "bug" | "idea" | "design"; text: string; severity?: "low" | "medium" | "high" | "critical" }) {
+  return wrap(() => orchestrator<{ kind: string; incidentId?: string; memoryId?: string; role?: string; heal?: { state: string } | null }>(`/previews/${id}/feedback`, { method: "POST", json: input }));
+}
+
+// ─── Figma design source and Vercel readiness ──────────────────────────────────
+export interface FigmaSettings {
+  fileKey: string;
+  fileName: string;
+  fileUrl: string;
+  source: "styles" | "variables";
+  pushTokens: boolean;
+}
+export interface VercelReadiness {
+  connected: boolean;
+  account: string | null;
+  project: { name: string; exists: boolean; linkedRepo: string | null; framework: string | null; productionUrl: string | null } | null;
+  repoMatches: boolean | null;
+  previewEnv: { present: string[]; missing: string[] } | null;
+  database?: { needed: boolean; neonConnected: boolean };
+  notes: string[];
+}
+export async function getFigma(productId: string) {
+  return read(() => orchestrator<{ connected: boolean; settings: FigmaSettings | null }>(`/products/${productId}/figma`));
+}
+export async function setFigma(productId: string, input: { fileUrl: string | null; source: "styles" | "variables"; pushTokens: boolean }) {
+  return wrap(() => orchestrator<{ settings: FigmaSettings | null }>(`/products/${productId}/figma`, { method: "PUT", json: input }));
+}
+export async function getVercelReadiness(productId: string) {
+  return read(() => orchestrator<VercelReadiness>(`/products/${productId}/vercel`));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, BarChart3, BookMarked, Brain, ChevronLeft, FolderGit2, Hand, Inbox, Library, Pencil, Rocket, Workflow } from "lucide-react";
+import { ArrowUpRight, BarChart3, BookMarked, Brain, ChevronLeft, FolderGit2, Hand, Inbox, Library, MonitorPlay, Pencil, Rocket, Workflow } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,6 +21,7 @@ import { KpiStrip } from "./kpis";
 import { MemoryTab } from "./memory-tab";
 import { OverviewTab } from "./overview-tab";
 import { PipelineTab } from "./pipeline-tab";
+import { PreviewTab } from "./preview-tab";
 import { LifecycleLadder, Monogram, VentureStatus, prettyUrl, rise } from "./shared";
 import type { Tab } from "./tabs";
 
@@ -62,7 +63,7 @@ export function ControlCenter({
     [pathname],
   );
 
-  const tabIcon = { overview: BarChart3, pipeline: Workflow, artifacts: Library, knowledge: Brain, memory: BookMarked } as const;
+  const tabIcon = { overview: BarChart3, pipeline: Workflow, preview: MonitorPlay, artifacts: Library, knowledge: Brain, memory: BookMarked } as const;
   const tabLabel = (v: Tab) => {
     const Icon = tabIcon[v];
     return (
@@ -88,6 +89,7 @@ export function ControlCenter({
             items={[
               { value: "overview", label: tabLabel("overview") },
               { value: "pipeline", label: tabLabel("pipeline"), count: runs.length },
+              { value: "preview", label: tabLabel("preview") },
               { value: "artifacts", label: tabLabel("artifacts"), count: product.artifacts.length },
               { value: "knowledge", label: tabLabel("knowledge") },
               { value: "memory", label: tabLabel("memory"), count: memories.length },
@@ -95,7 +97,8 @@ export function ControlCenter({
           />
           <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
             {tab === "overview" && <OverviewTab product={product} metrics={metrics} spend={spend} usage={usage} onRecord={() => setRecordOpen(true)} />}
-            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} recordings={recordings} blueprint={product.blueprint ?? null} revision={product.revision ?? null} revisionPolicy={product.revisionPolicy} hasRepo={!!product.repoUrl} headSha={product.headSha ?? null} headBranch={product.headBranch ?? null} staleApprovals={product.staleApprovals ?? []} healingPolicy={product.healingPolicy} />}
+            {tab === "pipeline" && <PipelineTab productId={product.id} runs={runs} details={runDetails} recordings={recordings} blueprint={product.blueprint ?? null} revision={product.revision ?? null} revisionPolicy={product.revisionPolicy} hasRepo={!!product.repoUrl} headSha={product.headSha ?? null} headBranch={product.headBranch ?? null} staleApprovals={product.staleApprovals ?? []} healingPolicy={product.healingPolicy} productName={product.name} />}
+            {tab === "preview" && <PreviewTab productId={product.id} productName={product.name} hasRepo={!!product.repoUrl} />}
             {tab === "artifacts" && <ArtifactsTab artifacts={product.artifacts} recordings={recordings} />}
             {tab === "knowledge" && <KnowledgeTab product={product} onEdit={() => setEditOpen(true)} />}
             {tab === "memory" && <MemoryTab memories={memories} />}

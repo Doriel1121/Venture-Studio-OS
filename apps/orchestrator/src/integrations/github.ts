@@ -365,7 +365,109 @@ export function createGithubTools(fetchImpl: typeof fetch = fetch): AnyToolDefin
     },
   };
 
-  return [proposeChange as AnyToolDefinition, closePr, commentPr, getPr, mergePr];
+  // ─── Repository setup (CEO-initiated only; no agent may call these) ──────────────────────────────
+
+  const CreateRepoInput = z.object({
+    /** null = the token's own account; otherwise an organization the token can create repositories in. */
+    owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/).nullable(),
+    name: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/, "letters, digits, '.', '-' and '_' only").refine((n) => n !== "." && n !== "..", "invalid name"),
+    description: z.string().max(350).nullable(),
+    private: z.boolean(),
+  });
+  type CreateRepoInput = z.infer<typeof CreateRepoInput>;
+  const CreateRepoOutput = z.object({ repoUrl: z.string(), fullName: z.string(), defaultBranch: z.string(), private: z.boolean(), simulated: z.boolean() });
+
+  const createRepo: ToolDefinition<CreateRepoInput, z.infer<typeof CreateRepoOutput>> = {
+    id: "github.create_repository",
+    integration: "github",
+    title: "Create a GitHub repository",
+    description: "Creates a repository for a venture, initialized with a README so there is a default branch to build from.",
+    category: "code",
+    // A new repository is visible to its owner (and to everyone when public). Always confirmed by the CEO.
+    risk: "irreversible",
+    maxAutonomy: "always_ask",
+    allowedRoles: [],
+    input: CreateRepoInput,
+    output: CreateRepoOutput,
+    assessRisk: (i) => ({ factors: i.private ? [] : ["public repository: the code will be visible to everyone"] }),
+    preflight: async (i, ctx) => {
+      const gh = client(ctx.creds);
+      const login = await gh<{ login: string }>("GET", "/user").then((u) => u.login, () => null);
+      if (!login) return ["The GitHub token is not valid."];
+      const owner = i.owner ?? login;
+      const exists = await gh("GET", `/repos/${owner}/${i.name}`).then(() => true, (err) => !(err instanceof GithubError && err.status === 404));
+      return exists ? [`${owner}/${i.name} already exists (or cannot be checked). Pick another name, or connect the existing repository.`] : [];
+    },
+    summarize: (i) => `${i.owner ? `${i.owner}/` : ""}${i.name} (${i.private ? "private" : "public"})`,
+    preview: (i) =>
+      [
+        "## Create a GitHub repository",
+        `**Name:** \`${i.owner ? `${i.owner}/` : "(your account)/"}${i.name}\` · **Visibility:** ${i.private ? "private" : "**public**"}`,
+        i.description ? `**Description:** ${i.description}` : "",
+        "",
+        "Initialized with a README on the default branch, so agents can open draft pull requests against it.",
+        "> Undo: delete the repository on GitHub (Settings → Danger zone). The studio never deletes repositories.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    rollback: (i) => `Delete ${i.owner ?? "(owner)"}/${i.name} on GitHub if it is not needed (the studio never deletes repositories).`,
+    recordChange: (i, o) => ({ kind: "config", title: `Created repository ${o.fullName}`, summary: `${o.private ? "Private" : "Public"} repository with default branch ${o.defaultBranch}.`, refs: { repo: o.fullName, repoUrl: o.repoUrl } }),
+    rateLimitPerHour: 3,
+    mock: (i) => ({ repoUrl: `https://github.com/${i.owner ?? "simulated"}/${i.name}`, fullName: `${i.owner ?? "simulated"}/${i.name}`, defaultBranch: "main", private: i.private, simulated: true }),
+    execute: async (i, ctx) => {
+      const gh = client(ctx.creds);
+      const body = { name: i.name, description: i.description ?? undefined, private: i.private, auto_init: true, has_wiki: false };
+      let created: { full_name: string; html_url: string; default_branch: string; private: boolean };
+      try {
+        created = await gh("POST", i.owner ? `/orgs/${i.owner}/repos` : "/user/repos", body);
+      } catch (err) {
+        if (err instanceof GithubError && err.status === 403) {
+          throw new Error("The GitHub token may not create repositories (it needs Administration: Read and write with access to all repositories, or a classic token with the repo scope). Create it on GitHub instead and connect it.");
+        }
+        if (err instanceof GithubError && err.status === 422) throw new Error(`GitHub refused the name: ${err.message.split(": ").slice(1).join(": ")}`);
+        throw err;
+      }
+      return { repoUrl: created.html_url, fullName: created.full_name, defaultBranch: created.default_branch, private: created.private, simulated: false };
+    },
+  };
+
+  const InitRepoInput = z.object({ repoUrl: RepoUrl, productName: z.string().min(1).max(120) });
+  const InitRepoOutput = z.object({ defaultBranch: z.string(), commitSha: z.string(), simulated: z.boolean() });
+
+  const initRepo: ToolDefinition<z.infer<typeof InitRepoInput>, z.infer<typeof InitRepoOutput>> = {
+    id: "github.initialize_repository",
+    integration: "github",
+    title: "Initialize an empty repository",
+    description: "Adds a README as the first commit of an empty repository, which creates its default branch.",
+    category: "code",
+    risk: "reversible",
+    maxAutonomy: "always_ask",
+    allowedRoles: [],
+    input: InitRepoInput,
+    output: InitRepoOutput,
+    preflight: async (i, ctx) => {
+      const repo = parseGithubRepo(i.repoUrl)!;
+      const empty = await client(ctx.creds)("GET", `/repos/${repo.owner}/${repo.repo}/commits?per_page=1`).then(() => false, (err) => err instanceof GithubError && err.status === 409);
+      return empty ? [] : ["The repository already has commits; nothing to initialize."];
+    },
+    summarize: (i) => `First commit (README) in ${i.repoUrl.replace("https://github.com/", "")}`,
+    preview: (i) => `## Initialize ${i.repoUrl.replace("https://github.com/", "")}\n\nCommits a README.md as the first commit, which creates the default branch.\n\n> Undo: edit or delete README.md in a later commit.`,
+    recordChange: (i, o) => ({ kind: "code", title: "Initialized the repository", summary: `First commit ${o.commitSha.slice(0, 7)} on ${o.defaultBranch}.`, refs: { repoUrl: i.repoUrl, commitSha: o.commitSha } }),
+    rateLimitPerHour: 3,
+    mock: () => ({ defaultBranch: "main", commitSha: "0".repeat(40), simulated: true }),
+    execute: async (i, ctx) => {
+      const repo = parseGithubRepo(i.repoUrl)!;
+      const readme = `# ${i.productName}\n\nManaged with Venture Studio OS. Agents propose changes here as draft pull requests.\n`;
+      const res = await client(ctx.creds)<{ commit: { sha: string } }>("PUT", `/repos/${repo.owner}/${repo.repo}/contents/README.md`, {
+        message: "chore: initial commit",
+        content: Buffer.from(readme, "utf8").toString("base64"),
+      });
+      const meta = await client(ctx.creds)<{ default_branch: string }>("GET", `/repos/${repo.owner}/${repo.repo}`);
+      return { defaultBranch: meta.default_branch, commitSha: res.commit.sha, simulated: false };
+    },
+  };
+
+  return [proposeChange as AnyToolDefinition, closePr, commentPr, getPr, mergePr, createRepo as AnyToolDefinition, initRepo as AnyToolDefinition];
 }
 
 export const githubIntegration: IntegrationDefinition = {

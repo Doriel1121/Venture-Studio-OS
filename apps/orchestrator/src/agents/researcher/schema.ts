@@ -192,7 +192,7 @@ const HypothesisSchema = z.object({
   successThreshold: z.string().describe("Pre-registered pass criterion, e.g. '≥ 7/12 rank flicker in their top-3 testing pains'"),
   linkedIds: z
     .array(z.string())
-    .describe("Ids in this report this hypothesis tests: pain point, persona, opportunity, competitor, trend or risk ids, or 'market-tam' / 'market-sam' / 'market-som'"),
+    .describe("Ids in this report this hypothesis tests: pain point, persona, job-to-be-done, opportunity, competitor, trend or risk ids, or 'market-tam' / 'market-sam' / 'market-som'"),
   costUsd: z.number().min(0).describe("Estimated cash cost"),
   durationDays: z.number().int().min(1),
 });

@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { AgentRole } from "@vsos/shared";
 
-export type ProviderName = "anthropic" | "openai" | "xai" | "gemini" | "cohere" | "mock";
+export type ProviderName = "anthropic" | "openai" | "xai" | "gemini" | "cohere" | "ollama" | "mock";
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ModelRef {
@@ -49,6 +49,8 @@ export interface ProviderStructuredResult {
   usage: TokenUsage;
   model: string;
   stopReason: string | null;
+  /** The answer hit the output limit (the gateway retries once asking for a shorter answer). */
+  truncated?: boolean;
 }
 
 export interface WebResearchRequest {
@@ -70,6 +72,8 @@ export interface WebSource {
 export interface WebResearchResult {
   dossier: string;
   sources: WebSource[];
+  /** Live search failed for a temporary reason (quota / rate limit); the agent worked without live evidence. */
+  unavailable?: boolean;
 }
 
 export interface ProviderWebResearchResult extends WebResearchResult {
@@ -79,6 +83,8 @@ export interface ProviderWebResearchResult extends WebResearchResult {
 
 export interface LlmProvider {
   readonly name: ProviderName;
+  /** Tokens of prompt + answer the provider can hold, when it is small enough to matter (local models). */
+  readonly contextWindow?: number;
   generateStructured(req: {
     model: ModelRef;
     system: string;

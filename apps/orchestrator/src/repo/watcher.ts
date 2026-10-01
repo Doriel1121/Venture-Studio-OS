@@ -3,6 +3,7 @@ import { products } from "@vsos/db";
 import type { Container } from "../container.js";
 import { dispatchPendingRevisions } from "./dispatch.js";
 import { syncProductHead } from "./sync-head.js";
+import { cleanupPreviewDatabases } from "./cloud-cleanup.js";
 
 type WatchDeps = Pick<Container, "db" | "pool" | "runs" | "events" | "log" | "connections" | "tools">;
 
@@ -16,6 +17,8 @@ export async function syncVenture(c: WatchDeps, productId: string, fetchImpl?: t
   if (product.repoUrl) {
     const github = await c.connections.resolve(c.tools.integration("github"), product.id).catch(() => null);
     await syncProductHead({ db: c.db, runs: c.runs, events: c.events, log: c.log, fetchImpl }, product, github?.creds.token);
+    // Preview databases of pull requests closed while no webhook could reach us.
+    await cleanupPreviewDatabases(c, product.id, { fetchImpl }).catch((err) => c.log.warn({ err, productId }, "preview database cleanup failed"));
   }
   await dispatchPendingRevisions({ db: c.db, runs: c.runs, events: c.events }, product.id);
 }

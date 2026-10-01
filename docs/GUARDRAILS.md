@@ -155,6 +155,49 @@ New and regressed incidents go to the heal dispatcher (`src/heal/dispatch.ts`), 
   the failed attempts in context. **Circuit breaker:** after `maxAttempts` heals on one incident, auto-healing stops
   and escalates to the CEO.
 
+## Live mode never simulates
+
+With `ACTIONS_MODE=live`, an action whose tool has no live adapter yet, or whose integration is not connected, is
+**refused before anyone is asked** with the exact reason ("not connected: add its credentials" / "no live adapter in
+this version"). Nothing returns a simulated result in live mode, so agents and the CEO never act on a fake outcome.
+Simulation exists only with `ACTIONS_MODE=mock`, and every simulated result is labelled.
+
+## Repository setup
+
+- Connecting a repository runs a checklist with harmless reads (token, visibility, archived, empty, push, pull
+  requests, statuses, Actions) and refuses a repository with blocking problems unless the CEO connects it anyway.
+  Every connect / change / disconnect is recorded in the change log. Disconnecting never touches GitHub.
+- `github.create_repository` and `github.initialize_repository` have **no allowed agent roles**: only the CEO can
+  start them, from the dashboard, after reviewing the exact preview (recorded as the approval). They pass all gateway
+  checks (kill switch, guards, preflight "name already exists", rate limit 3/hour) and **refuse to run while
+  ACTIONS_MODE=mock** instead of pretending: a simulated repository would leave a fake URL on the venture.
+  New repositories are private by default; public ones carry an explicit warning. The studio never deletes repositories.
+
+## Local previews
+
+- Built from the repository at a branch, PR head (`pull/N/head`) or change set; the GitHub token is used only for the
+  clone on the host, then stripped, and never enters a container. Logs are scrubbed of it.
+- Containers: no capabilities, `no-new-privileges`, non-root (uid 1000), memory / CPU / process limits, labelled
+  `vsos.preview=<id>`. The app is published on **127.0.0.1 only**. The optional Postgres is throwaway, on the preview's
+  own network, never published.
+- Commands go through the sandbox allow-list (npm/pnpm/yarn/npx/node/bun/git, no shell operators). Environment
+  values that look like live secrets are refused; `PORT`, `HOST`, `DATABASE_URL`… are set by the preview itself.
+- Limits: `PREVIEW_MAX_ACTIVE` overall and 2 per venture, time limit (2 h, max 8 h), stopped at once by the kill
+  switch, crashed apps detected, and after an orchestrator restart unfinished builds are failed and leftover
+  containers / networks removed.
+- Previewing agent code the CEO has **not approved** requires an explicit acknowledgement and is marked on the preview.
+- Feedback from a preview: a bug becomes an incident (auto-healing policy applies); an idea / design note becomes
+  product memory for the CPO / CDO.
+
+## Cloud previews (Vercel + Neon)
+
+- Only **Preview** targets are written: profile test values (the same live-secret check as local previews applies) and
+  `DATABASE_URL` scoped to the PR's git branch. Production variables and databases are never created, read or changed.
+- One Neon project per venture and at most 8 preview database branches; a full cap reclaims closed PRs' branches first,
+  otherwise the preview is refused. Closed PRs' branches and variables are deleted (webhook + repository watch).
+- An app that needs Postgres is never deployed without one: without `NEON_API_KEY` the preview action fails with the fix.
+- A preview whose database or variables just changed is rebuilt rather than reusing a build made without them.
+
 ## Self-healing (studio runs and models)
 
 - Every run failure is **diagnosed deterministically** (`src/health/diagnosis.ts`): retired model, quota, rate limit,

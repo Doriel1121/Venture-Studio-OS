@@ -3,7 +3,7 @@ import type { AnyToolDefinition, IntegrationDefinition } from "../../actions/typ
 import { defineTool, md, mockInt, probe } from "./util.js";
 
 /**
- * Figma — design tokens between the CDO's design system and Figma (live adapter: phase 8).
+ * Figma — design tokens between the CDO's design system and Figma (live adapter: catalog/figma-live.ts).
  * Reading works on every plan (styles) or Enterprise (variables). Writing variables requires the REST
  * Variables API, which Figma only offers on the Enterprise plan; every push is CEO-approved, create/update
  * only (never deletes), and returns the previous values so it can be reverted exactly.

@@ -96,7 +96,7 @@ export function validateResearch(o: ResearchOutput, ctx: AgentContext): string[]
     }
     if (reach > 100) issues.push(`Opportunity ${op.id}: RICE reach must be a percentage 0-100`);
   }
-  const knownForHypotheses = new Set<string>([...painIds, ...personaIds, ...o.opportunities.map((x) => x.id), ...competitorIds, ...o.trends.map((t) => t.id), ...o.risks.map((r) => r.id), "market-tam", "market-sam", "market-som"]);
+  const knownForHypotheses = new Set<string>([...painIds, ...personaIds, ...o.jobsToBeDone.map((j) => j.id), ...o.opportunities.map((x) => x.id), ...competitorIds, ...o.trends.map((t) => t.id), ...o.risks.map((r) => r.id), "market-tam", "market-sam", "market-som"]);
   for (const h of o.validationPlan) {
     const unk = unknownRefs(h.linkedIds, knownForHypotheses);
     if (unk.length) issues.push(`Hypothesis ${h.id} links unknown ids: ${unk.join(", ")}`);

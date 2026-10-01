@@ -83,6 +83,17 @@ export interface AgentContext {
   revision?: RevisionContext | null;
   /** Set for the Incident Responder in heal runs: the production incident to fix. */
   incident?: IncidentContext | null;
+  /** Set for the CDO when the venture links a Figma file: its existing tokens (read live, never simulated). */
+  figma?: FigmaContext | null;
+}
+
+export interface FigmaContext {
+  fileKey: string;
+  fileName: string;
+  source: "styles" | "variables";
+  tokens: Array<{ name: string; type: string; value: string | number | boolean; mode: string }>;
+  /** The CEO enabled pushing approved tokens back to Figma (Enterprise plan; each push is approved separately). */
+  pushTokens: boolean;
 }
 
 /** A production incident as the Incident Responder sees it (evidence already scrubbed of secrets). */
@@ -169,6 +180,11 @@ export interface AgentDefinition<TOutput = unknown> {
   memoryQuery: (ctx: AgentContext) => string;
   /** The volatile, task-specific instruction appended after the shared context. */
   taskBrief: (ctx: AgentContext) => string;
+  /**
+   * Recomputes values that are derived facts, not decisions (e.g. a contrast ratio from two hex colors), right after
+   * the model answers and before review. Models cannot reliably do the arithmetic; the code can. Never changes a choice.
+   */
+  normalize?: (output: TOutput, ctx: AgentContext) => TOutput;
   /** Deterministic checks (referential integrity, completeness, safety). Returns human-readable issues. */
   validate: (output: TOutput, ctx: AgentContext) => string[];
   summarize: (output: TOutput) => ArtifactSummary;

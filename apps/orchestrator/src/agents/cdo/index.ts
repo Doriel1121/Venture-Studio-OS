@@ -1,11 +1,12 @@
 import { blueprintTaskLine } from "../blueprint.js";
 import { readUpstream, revisionBriefLine } from "../contracts.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
+import { cdoActions } from "./actions.js";
 import { mockDesignSpec } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderDesignSpec } from "./render.js";
 import { DesignSpecSchema, type DesignSpec } from "./schema.js";
-import { validateDesignSpec } from "./validate.js";
+import { normalizeDesignSpec, validateDesignSpec } from "./validate.js";
 
 function taskBrief(ctx: AgentContext): string {
   const prd = readUpstream(ctx, "cpo");
@@ -16,6 +17,7 @@ function taskBrief(ctx: AgentContext): string {
     `Produce the complete design specification for ${ctx.product.name}.`,
   ];
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
+  if (ctx.figma) lines.push(`The venture's Figma file "${ctx.figma.fileName}" already defines ${ctx.figma.tokens.length} token value(s) in <figma_design_tokens>. Build on them: keep their names and values for matching tokens, map them to your token ids, and list any change you make and why.`);
   const revisionLine = revisionBriefLine(ctx, "cdo");
   if (revisionLine) lines.push(revisionLine);
 
@@ -116,6 +118,7 @@ function insights(o: DesignSpec): InsightCandidate[] {
 }
 
 export const agent: AgentDefinition<DesignSpec> = {
+  actions: cdoActions,
   role: "cdo",
   title: "Chief Design Officer",
   description:
@@ -196,6 +199,7 @@ export const agent: AgentDefinition<DesignSpec> = {
   memoryQuery: (ctx) =>
     `Design system, UX patterns, accessibility, data visualization and design review lessons for ${ctx.product.name} (${ctx.product.profile.category ?? "SaaS"}): ${ctx.run.goal}`,
   taskBrief,
+  normalize: normalizeDesignSpec,
   validate: validateDesignSpec,
   summarize,
   render: renderDesignSpec,

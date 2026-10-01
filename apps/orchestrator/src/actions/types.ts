@@ -55,6 +55,10 @@ export interface ExecuteContext extends ActionContext {
   credentialsFor: (integration: IntegrationId) => Promise<Credentials>;
   /** Persists a produced file (e.g. a UI recording) as an asset linked to this action. */
   storeAsset: (file: { filePath: string; kind: AssetKind; name: string; metadata?: Record<string, unknown> }) => Promise<{ assetId: string; sha256: string; sizeBytes: number }>;
+  /** The venture's non-secret settings (e.g. its preview profile). Null when the action has no venture. */
+  ventureSettings: () => Promise<Record<string, unknown> | null>;
+  /** Persist provisioning state a tool owns (e.g. the venture's Neon project), under settings.cloud. */
+  saveCloudState: (patch: Record<string, unknown>) => Promise<void>;
   signal?: AbortSignal;
 }
 

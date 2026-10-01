@@ -66,7 +66,7 @@ export type WorkflowGraph = (typeof WORKFLOW_GRAPHS)[number];
 // ─── Action layer (Phase 5): integrations, guarded tools, autonomy, audit trails ──
 
 /** External systems the studio can act on. Each is activated by credentials (see docs/INTEGRATIONS.md). */
-export const INTEGRATIONS = ["github", "sandbox", "vercel", "stripe", "sentry", "posthog", "resend", "figma", "remotion"] as const;
+export const INTEGRATIONS = ["github", "sandbox", "vercel", "neon", "stripe", "sentry", "posthog", "resend", "figma", "remotion"] as const;
 export type IntegrationId = (typeof INTEGRATIONS)[number];
 
 /**

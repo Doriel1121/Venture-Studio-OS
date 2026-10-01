@@ -1,5 +1,6 @@
 import type { AnyToolDefinition, IntegrationDefinition } from "../../actions/types.js";
 import { figmaIntegration, figmaTools } from "./figma.js";
+import { neonIntegration } from "./neon.js";
 import { posthogIntegration, posthogTools } from "./posthog.js";
 import { remotionIntegration, remotionTools } from "./remotion.js";
 import { resendIntegration, resendTools } from "./resend.js";
@@ -13,6 +14,8 @@ import { vercelIntegration, vercelTools } from "./vercel.js";
  */
 export const CATALOG: Array<{ integration: IntegrationDefinition; tools: AnyToolDefinition[] }> = [
   { integration: vercelIntegration, tools: vercelTools },
+  // Provisioning only: used by vercel.deploy_preview (database branch per pull request), no tools of its own.
+  { integration: neonIntegration, tools: [] },
   { integration: sentryIntegration, tools: sentryTools },
   { integration: posthogIntegration, tools: posthogTools },
   { integration: stripeIntegration, tools: stripeTools },

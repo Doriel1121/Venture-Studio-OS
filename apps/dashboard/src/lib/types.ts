@@ -48,6 +48,7 @@ export interface ProductSummary {
   slug: string;
   name: string;
   tagline: string | null;
+  repoUrl?: string | null;
   status: ProductStatus;
   metrics: MetricsSnapshot | null;
   budget: BudgetStatus;
@@ -79,6 +80,7 @@ export type FailureCategory =
   | "rate_limited"
   | "overloaded"
   | "network"
+  | "interrupted"
   | "auth"
   | "truncated"
   | "invalid_output"
@@ -351,3 +353,89 @@ export interface UsageRow {
   outputTokens: number;
   costUsd: number;
 }
+
+// ─── Venture workspace: repository + local previews ─────────────────────────────
+
+export type CheckStatus = "ok" | "warn" | "error";
+export type AccessCheckId = "token" | "reachable" | "archived" | "not_empty" | "contents_write" | "pull_requests" | "commit_statuses" | "actions";
+export interface AccessCheck {
+  id: AccessCheckId;
+  status: CheckStatus;
+  detail: string | null;
+}
+export interface RepoAccessReport {
+  repoUrl: string;
+  fullName: string;
+  checks: AccessCheck[];
+  blocked: boolean;
+  repo: { private: boolean; defaultBranch: string | null; empty: boolean; archived: boolean; htmlUrl: string } | null;
+  login: string | null;
+  normalized?: string;
+  sharedWith?: string[];
+}
+export interface RepoSetup {
+  repoUrl: string | null;
+  report: RepoAccessReport | null;
+  capability: { login: string | null; canCreate: boolean; missing: string | null; orgs: string[] };
+  actionsMode: "mock" | "live";
+  suggestion: { name: string; private: true; newRepoUrl: string };
+  sharedWith: string[];
+}
+
+export interface PreviewProfile {
+  workingDirectory: string;
+  installDirectory: string;
+  installCommand: string | null;
+  setupCommands: string[];
+  seedCommand: string | null;
+  startCommand: string;
+  port: number;
+  healthPath: string;
+  database: "none" | "postgres";
+  env: Record<string, string>;
+  image: string;
+  ttlMinutes: number;
+  detected: { framework: string; notes: string[] } | null;
+}
+export interface PreviewCandidate {
+  workingDirectory: string;
+  name: string;
+  framework: string;
+  profile: PreviewProfile;
+  notes: string[];
+  score: number;
+}
+export type PreviewStatus = "starting" | "ready" | "failed" | "stopped" | "expired";
+export type PreviewPhase = "clone" | "database" | "install" | "setup" | "start" | "health" | "ready";
+export interface PreviewRow {
+  id: string;
+  productId: string;
+  sourceKind: "branch" | "pull_request" | "change_set";
+  sourceRef: string;
+  sourceLabel: string;
+  commitSha: string | null;
+  status: PreviewStatus;
+  phase: PreviewPhase;
+  url: string | null;
+  hostPort: number | null;
+  unapproved: boolean;
+  error: string | null;
+  expiresAt: string;
+  readyAt: string | null;
+  stoppedAt: string | null;
+  createdAt: string;
+  profile: PreviewProfile;
+}
+export interface PreviewState {
+  profile: PreviewProfile | null;
+  previews: PreviewRow[];
+  dockerAvailable: boolean;
+  killSwitch: boolean;
+}
+export interface PreviewSources {
+  defaultBranch: string | null;
+  branches: string[];
+  pulls: Array<{ number: number; title: string; branch: string; draft: boolean }>;
+  changeSets: Array<{ ref: string; title: string; approved: boolean; at: string }>;
+}
+export type PreviewSource = { kind: "branch" | "pull_request" | "change_set"; ref: string };

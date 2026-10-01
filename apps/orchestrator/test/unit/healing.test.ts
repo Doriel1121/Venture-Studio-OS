@@ -48,7 +48,7 @@ describe("failure diagnosis", () => {
   });
 
   it("classifies truncation, bad keys and missing upstream work as needing a decision", () => {
-    expect(diagnoseFailure(new StructuredOutputError("Gemini output was truncated; raise maxOutputTokens for this role"), NOW)).toMatchObject({ category: "truncated", retry: "never" });
+    expect(diagnoseFailure(new StructuredOutputError("Gemini output was truncated; raise maxOutputTokens for this role"), NOW)).toMatchObject({ category: "truncated", retry: "later" }); // a fresh attempt usually completes
     expect(diagnoseFailure(gemini(403, "API key not valid"), NOW)).toMatchObject({ category: "auth", retry: "never" });
     expect(diagnoseFailure(new AppError("CTO requires approved work from: cpo", "missing_upstream", 409), NOW)).toMatchObject({ category: "missing_upstream", retry: "never" });
   });

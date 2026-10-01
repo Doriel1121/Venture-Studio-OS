@@ -17,6 +17,8 @@ import { rise } from "./shared";
 import { RevisionBanner } from "./revision-banner";
 import { RevisionPolicyCard } from "./revision-policy";
 import { HealingPolicyCard } from "./healing-policy";
+import { FigmaCard } from "./design-cloud-cards";
+import { RepositoryCard } from "./repository-card";
 import { RunFailureCard } from "../runs/run-failure";
 import { SwarmGallery } from "./swarm-gallery";
 
@@ -46,6 +48,7 @@ export function PipelineTab({
   headBranch = null,
   staleApprovals = [],
   healingPolicy,
+  productName = "",
 }: {
   productId: string;
   runs: Run[];
@@ -59,6 +62,7 @@ export function PipelineTab({
   headBranch?: string | null;
   staleApprovals?: StaleApproval[];
   healingPolicy?: HealingPolicy;
+  productName?: string;
 }) {
   const { t } = useI18n();
   const { openLaunch } = useShell();
@@ -70,9 +74,11 @@ export function PipelineTab({
   if (runs.length === 0) {
     return (
       <div className="space-y-6">
+        {!hasRepo && <RepositoryCard productId={productId} productName={productName} />}
         <RevisionBanner revision={revision} runs={runs} stale={staleApprovals} />
         {hasRepo && <RevisionPolicyCard productId={productId} policy={revisionPolicy} headSha={headSha} headBranch={headBranch} />}
         {hasRepo && <HealingPolicyCard productId={productId} policy={healingPolicy} />}
+        <FigmaCard productId={productId} />
         {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
         <EmptyState
         className="py-16"
@@ -92,9 +98,11 @@ export function PipelineTab({
 
   return (
     <div className="space-y-8">
+      {!hasRepo && <RepositoryCard productId={productId} productName={productName} />}
       <RevisionBanner revision={revision} runs={runs} stale={staleApprovals} />
       {hasRepo && <RevisionPolicyCard productId={productId} policy={revisionPolicy} headSha={headSha} headBranch={headBranch} />}
         {hasRepo && <HealingPolicyCard productId={productId} policy={healingPolicy} />}
+        <FigmaCard productId={productId} />
       {blueprint && <ApprovedBlueprint values={blueprint} approvedAt={blueprint.approvedAt} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-ink-3">{t("ventures:pipeline.summary", { active: inFlight.length, total: runs.length })}</p>

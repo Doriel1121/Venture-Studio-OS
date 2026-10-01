@@ -6,7 +6,7 @@ import { mockArchitecture } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderArchitecture } from "./render.js";
 import { ArchitectureOutputSchema, type ArchitectureOutput } from "./schema.js";
-import { validateArchitecture } from "./validate.js";
+import { normalizeArchitecture, validateArchitecture } from "./validate.js";
 
 function taskBrief(ctx: AgentContext): string {
   const prd = readUpstream(ctx, "cpo");
@@ -170,6 +170,7 @@ export const agent: AgentDefinition<ArchitectureOutput> = {
       .join(" | ");
   },
   taskBrief,
+  normalize: normalizeArchitecture,
   validate: validateArchitecture,
   summarize: (o) => {
     const must = o.qualityAttributes.filter((q) => q.priority === "critical").map((q) => `${q.metric}: ${q.target} ${q.unit}`);

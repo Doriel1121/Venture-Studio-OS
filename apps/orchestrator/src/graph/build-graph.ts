@@ -6,12 +6,13 @@ import { loadProductSnapshot, loadUpstream } from "../agents/context.js";
 import { loadGithubSnapshot } from "../repo/github-snapshot.js";
 import { loadRevisionDiff } from "../repo/github-diff.js";
 import { isGroundingRedirect, resolveGroundingUrls } from "../llm/grounding.js";
+import { diagnoseFailure } from "../health/diagnosis.js";
 import { CODE_BOUND_APPROVALS } from "../repo/revisions.js";
 import type { RunInput } from "./engine.js";
 import type { CriticVerdict } from "../agents/critic.js";
 import type { AgentExecutor } from "../agents/executor.js";
 import { AGENTS, getAgent } from "../agents/registry.js";
-import type { AgentContext, AnyAgentDefinition, IncidentContext, ProductSnapshot, RevisionContext } from "../agents/types.js";
+import type { AgentContext, AnyAgentDefinition, FigmaContext, IncidentContext, ProductSnapshot, RevisionContext } from "../agents/types.js";
 import { AppError } from "../errors.js";
 import type { CallAttribution } from "../llm/types.js";
 import type { Logger } from "../logger.js";
@@ -91,6 +92,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     const revising = (s.verdict && !s.verdict.passed) || s.decision?.status === "rejected";
     const revision = def.role === "analyst" ? await revisionContext(s, task, product.repoUrl) : null;
     const incident = def.role === "sre" ? await incidentContext(s) : null;
+    const figma = def.role === "cdo" ? await figmaContext(s, task, { id: product.id, name: product.name, repoUrl: product.repoUrl }) : null;
     const wantsCode = def.role === "cto" || def.role === "dev" || def.role === "sre";
     let codebase: AgentContext["codebase"] = null;
     if (wantsCode && product.repoUrl) {
@@ -119,8 +121,35 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       codebase,
       revision,
       incident,
+      figma,
       ...(await releaseContext(s, def)),
     };
+  }
+
+  /**
+   * The venture's Figma file, read through the gateway (read-only, automatic, logged) once per task. Simulated reads
+   * are never used: an agent must not design against invented tokens.
+   */
+  async function figmaContext(s: WorkflowStateType, task: TaskRow, product: { id: string; name: string; repoUrl: string | null }): Promise<FigmaContext | null> {
+    const cached = task.input.figma as FigmaContext | undefined;
+    if (cached) return cached;
+    const [row] = await deps.db.select({ settings: products.settings }).from(products).where(eq(products.id, s.productId));
+    const cfg = (row?.settings as { figma?: { fileKey?: string; fileName?: string; source?: "styles" | "variables"; pushTokens?: boolean } } | undefined)?.figma;
+    if (!cfg?.fileKey || !deps.actions) return null;
+    const res = await deps.actions
+      .request(
+        { toolId: "figma.read_file_tokens", input: { fileKey: cfg.fileKey, source: cfg.source ?? "styles" }, rationale: "Read the venture's existing design tokens before designing.", idempotencyKey: `${s.runId}:${task.id}:figma-read` },
+        { productId: s.productId, runId: s.runId, taskId: task.id, agentRole: "cdo", product },
+      )
+      .catch((err: unknown) => (log.warn({ err }, "figma read failed"), null));
+    const out = res?.state === "executed" && res.status === "succeeded" ? (res.output as { fileName: string; source: "styles" | "variables"; tokens: FigmaContext["tokens"]; simulated: boolean }) : null;
+    if (!out || out.simulated) {
+      await events.emit({ productId: s.productId, runId: s.runId, taskId: task.id, agentRole: "cdo", type: "figma.unavailable", message: `The Figma file could not be read${res?.state === "executed" ? `: ${res.error ?? "simulated"}` : res?.state === "denied" ? `: ${res.reason}` : ""}. The CDO designs without it.`, data: {} });
+      return null;
+    }
+    const figma: FigmaContext = { fileKey: cfg.fileKey, fileName: out.fileName, source: out.source, tokens: out.tokens, pushTokens: cfg.pushTokens === true };
+    await store.updateTask(task.id, { input: { ...task.input, figma } });
+    return figma;
   }
 
   /** The incident a heal run fixes, with the outcome of earlier attempts (a regression means the last fix did not hold). */
@@ -300,7 +329,27 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
 
     // Live evidence is gathered once per task and reused across attempts (cost control).
     if (def.webResearch && !task.input.research) {
-      const research = (await executor.research(def, ctx, attr)) ?? {
+      // Web search runs on Gemini (Google Search grounding). Its quota running out must not stop the pipeline: the
+      // agent continues without live evidence, cites nothing and marks claims as assumptions, and the CEO is told.
+      const live = await executor.research(def, ctx, attr).catch(async (err: unknown) => {
+        const d = diagnoseFailure(err);
+        if (!["quota_daily", "rate_limited", "overloaded"].includes(d.category)) throw err;
+        await events.emit({
+          productId: s.productId,
+          runId: s.runId,
+          taskId: task.id,
+          agentRole: role,
+          type: "research.unavailable",
+          message: `${def.title}: live web search unavailable (${d.category === "quota_daily" ? "daily search quota used up" : d.category === "overloaded" ? "search service overloaded" : "search quota / rate limit reached"}). Continuing without it: no citations, claims marked as assumptions to verify.`,
+          data: { category: d.category },
+        });
+        return {
+          dossier: "Live web research is unavailable right now (the web search quota is used up). Do not cite any URLs. Use only the product brief and general knowledge, and mark every market claim as an assumption the CEO should verify.",
+          sources: [],
+          unavailable: true,
+        };
+      });
+      const research = live ?? {
         dossier: "Live web research is disabled for this deployment. Do not cite any URLs; mark evidence as assumptions.",
         sources: [],
       };

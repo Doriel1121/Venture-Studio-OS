@@ -28,6 +28,12 @@ const EnvSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   COHERE_API_KEY: z.string().optional(),
   XAI_BASE_URL: z.string().url().default("https://api.x.ai/v1"),
+  /** A local Ollama server (no quota, no cost), e.g. http://127.0.0.1:11434. Enables MODEL_*=ollama:<model>. */
+  OLLAMA_BASE_URL: z.string().url().optional(),
+  /** Context window for local models (prompt + answer). Larger needs more GPU memory. */
+  OLLAMA_NUM_CTX: z.coerce.number().int().min(4096).max(131_072).default(24_576),
+  /** Used for any role whose model is out of quota, rate limited or overloaded, e.g. ollama:qwen2.5:7b. Empty disables. */
+  MODEL_FALLBACK: z.string().optional(),
 
   /** Per-role model overrides, format `provider:model`, e.g. MODEL_CPO=openai:gpt-5 */
   MODEL_RESEARCHER: z.string().optional(),
@@ -73,6 +79,10 @@ const EnvSchema = z.object({
   ASSETS_DIR: z.string().default("data/assets"),
   /** How often worker processes poll product repositories for pushes (seconds). 0 disables the watcher. */
   REPO_WATCH_INTERVAL_SEC: z.coerce.number().int().min(0).default(300),
+  /** Local playground previews: how many can run at once (all ventures), and each one's container limits. */
+  PREVIEW_MAX_ACTIVE: z.coerce.number().int().min(1).max(10).default(3),
+  PREVIEW_MEMORY: z.string().regex(/^\d+[mg]$/).default("2g"),
+  PREVIEW_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default("2"),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;
@@ -87,7 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const config = parsed.data;
   const hasProviderKey = Boolean(
-    config.ANTHROPIC_API_KEY || config.OPENAI_API_KEY || config.XAI_API_KEY || config.GEMINI_API_KEY || config.COHERE_API_KEY,
+    config.ANTHROPIC_API_KEY || config.OPENAI_API_KEY || config.XAI_API_KEY || config.GEMINI_API_KEY || config.COHERE_API_KEY || config.OLLAMA_BASE_URL,
   );
   if (config.LLM_MODE === "live" && !hasProviderKey) {
     throw new Error("LLM_MODE=live requires at least one provider API key");

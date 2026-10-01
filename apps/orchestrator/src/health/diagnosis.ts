@@ -1,4 +1,4 @@
-import { AppError, ModelRefusalError, StructuredOutputError } from "../errors.js";
+import { AppError, ModelRefusalError, RunInterruptedError, StructuredOutputError } from "../errors.js";
 
 export const FAILURE_CATEGORIES = [
   "model_retired",
@@ -6,6 +6,7 @@ export const FAILURE_CATEGORIES = [
   "rate_limited",
   "overloaded",
   "network",
+  "interrupted",
   "auth",
   "truncated",
   "invalid_output",
@@ -38,6 +39,9 @@ const RETRY_LATER_MS: Partial<Record<FailureCategory, number>> = {
   overloaded: 2 * 60_000,
   rate_limited: 90_000,
   network: 60_000,
+  interrupted: 10_000,
+  // A cut-off answer usually completes on a fresh attempt (each part of a large artifact is written separately).
+  truncated: 30_000,
   invalid_output: 30_000,
 };
 
@@ -77,11 +81,14 @@ export function diagnoseFailure(err: unknown, now = new Date()): Diagnosis {
   if (err instanceof AppError && err.code === "missing_upstream") {
     return make("missing_upstream", "An earlier stage has no approved output", detail, "Approve the missing upstream artifact (or run that stage first), then retry.");
   }
+  if (err instanceof RunInterruptedError) {
+    return make("interrupted", "The run was interrupted", "The studio process stopped while this step was running (a restart, deploy or crash).", "Nothing to do: the studio resumes it automatically from the last completed step.");
+  }
   if (err instanceof ModelRefusalError) {
     return make("refused", "The model refused the request", detail, "Rephrase the mission goal or instructions, or switch this role to another model.");
   }
   if (err instanceof StructuredOutputError && /truncat/i.test(message)) {
-    return make("truncated", "The answer was cut off", "The model hit its output limit before finishing the artifact.", "Raise the role's output limit or narrow the mission (fewer files / work items), then retry.");
+    return make("truncated", "The answer was cut off", "The model hit its output limit before finishing the artifact, also on the automatic retry that asked for a shorter answer.", "Retry (models often finish on another attempt), narrow the mission (fewer files / work items), or switch this role to another model in Settings → Models.");
   }
 
   if (status === 404 && /no longer available|not found|is not supported|does not exist|deprecated/i.test(message)) {
