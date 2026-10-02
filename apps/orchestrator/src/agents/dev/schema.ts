@@ -68,7 +68,7 @@ const FileChangeSchema = z.object({
   action: z.enum(["create", "modify", "delete"]),
   language: z.enum(LANGUAGES),
   purpose: z.string().describe("What this file is responsible for and why it changed"),
-  componentIds: z.array(z.string()).min(1).describe("Architecture component ids this file belongs to or serves"),
+  componentIds: z.array(z.string()).min(1).describe("Architecture component ids this file belongs to or serves (a UI file may also list the design component ids it implements)"),
   content: z
     .string()
     .nullable()

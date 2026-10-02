@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
-import { ACCENT_COOKIE, DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES, dirOf, isAccent, isLocale, type Accent, type Locale } from "./config";
+import { ACCENT_COOKIE, DEFAULT_LOCALE, DENSITY_COOKIE, LOCALE_COOKIE, LOCALES, dirOf, isAccent, isDensity, isLocale, type Accent, type Density, type Locale } from "./config";
 import { createFormatters, createTranslator } from "./translator";
 
 /** Cookie first, then the browser's Accept-Language, then English. */
@@ -20,6 +20,11 @@ export const getLocale = cache(async (): Promise<Locale> => {
 export const getAccent = cache(async (): Promise<Accent> => {
   const v = (await cookies()).get(ACCENT_COOKIE)?.value;
   return isAccent(v) ? v : "system";
+});
+
+export const getDensity = cache(async (): Promise<Density> => {
+  const v = (await cookies()).get(DENSITY_COOKIE)?.value;
+  return isDensity(v) ? v : "auto";
 });
 
 /** Server-component i18n: `const { t, f } = await getI18n()`. */

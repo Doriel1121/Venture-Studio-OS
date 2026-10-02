@@ -267,10 +267,22 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
 
   /** DevOps/QA context: every Dev change set of the run and the PRs/previews already created. */
   async function releaseContext(s: WorkflowStateType, def: AnyAgentDefinition): Promise<Pick<AgentContext, "devChanges" | "runChanges">> {
-    if (!def.dependsOn.includes("dev")) return { devChanges: [], runChanges: [] };
-    const [changeSets, changes] = await Promise.all([store.runArtifactsOfType(s.productId, s.runId, "code_change"), store.runChanges(s.runId, s.productId)]);
+    // Dev sees its own earlier work items too: change sets of one mission are stacked (agents/dev/stack.ts).
+    if (!def.dependsOn.includes("dev") && def.role !== "dev") return { devChanges: [], runChanges: [] };
+    const [changeSets, changes, venture] = await Promise.all([
+      store.runArtifactsOfType(s.productId, s.runId, "code_change"),
+      store.runChanges(s.runId, s.productId),
+      // Dev also sees the venture's earlier change sets (a "continue building" mission extends a previous one's code).
+      def.role === "dev" ? store.productArtifactsOfType(s.productId, "code_change") : Promise.resolve([]),
+    ]);
+    const own = changeSets.fromRun ? changeSets.rows : [];
+    const ownIds = new Set(own.map((a) => a.id));
+    const toView = (a: (typeof changeSets.rows)[number], origin: "run" | "product") => ({ artifactId: a.id, role: "dev" as const, type: a.type, title: a.title, version: a.version, origin, output: a.data });
     return {
-      devChanges: changeSets.rows.map((a) => ({ artifactId: a.id, role: "dev" as const, type: a.type, title: a.title, version: a.version, origin: changeSets.fromRun ? ("run" as const) : ("product" as const), output: a.data })),
+      devChanges:
+        def.role === "dev"
+          ? [...venture.filter((a) => !ownIds.has(a.id)).map((a) => toView(a, "product")), ...own.map((a) => toView(a, "run"))]
+          : changeSets.rows.map((a) => toView(a, changeSets.fromRun ? "run" : "product")),
       runChanges: changes.map((c) => ({ kind: c.kind, title: c.title, status: c.status, refs: c.refs, simulated: c.status === "proposed" })),
     };
   }

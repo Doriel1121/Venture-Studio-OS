@@ -23,6 +23,11 @@ export interface RunFailure extends Diagnosis {
 const BACKOFF_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000];
 
 export function recoveryPlan(d: Diagnosis, previousRetries: number, now = new Date()): { retry: boolean; at: Date | null; max: number } {
+  // A stopped process (restart, deploy) says nothing about the provider: resume at once, no growing backoff.
+  if (d.category === "interrupted") {
+    const max = 10;
+    return previousRetries >= max ? { retry: false, at: null, max } : { retry: true, at: new Date(now.getTime() + 10_000), max };
+  }
   const max = d.category === "quota_daily" ? 1 : BACKOFF_MS.length;
   if (d.retry !== "later" || previousRetries >= max) return { retry: false, at: null, max };
   const at = d.category === "quota_daily" && d.retryAt ? new Date(d.retryAt) : new Date(now.getTime() + BACKOFF_MS[Math.min(previousRetries, BACKOFF_MS.length - 1)]!);

@@ -72,8 +72,11 @@ async function prepareWorkspace(i: { repoUrl: string | null; baseBranch: string 
     const token = (await ctx.credentialsFor("github")).token;
     const auth = token ? `x-access-token:${token}@` : "";
     const clone = await run("git", ["clone", "--depth", "1", ...(i.baseBranch ? ["--branch", i.baseBranch] : []), `https://${auth}github.com/${repo.owner}/${repo.repo}.git`, workspace], 5 * 60_000);
-    if (clone.code !== 0) throw new Error(`git clone failed: ${clone.out.replace(/x-access-token:[^@]+@/g, "***@").slice(-500)}`);
-    await run("git", ["-C", workspace, "remote", "set-url", "origin", `https://github.com/${repo.owner}/${repo.repo}.git`], 30_000);
+    // An empty repository has no branch to clone: the change set alone is the project.
+    const empty = clone.code !== 0 && /empty repository|Remote branch .* not found|couldn't find remote ref/i.test(clone.out);
+    if (clone.code !== 0 && !empty) throw new Error(`git clone failed: ${clone.out.replace(/x-access-token:[^@]+@/g, "***@").slice(-500)}`);
+    if (empty) await run("git", ["init", "-q", workspace], 30_000);
+    await run("git", ["-C", workspace, "remote", empty ? "add" : "set-url", "origin", `https://github.com/${repo.owner}/${repo.repo}.git`], 30_000);
   }
   for (const f of i.files) {
     const target = join(workspace, ...f.path.split("/"));

@@ -22,8 +22,10 @@ export const DecisionBar = forwardRef<
     amountInvalid: boolean;
     onApprove: () => void;
     onReject: () => void;
+    /** An escalation with unresolved blocking issues: "send back to fix" leads, accepting asks to confirm. */
+    escalation?: { issues: number; confirming: boolean; onCancel: () => void };
   }
->(function DecisionBar({ note, onNoteChange, isBudget, amount, onAmountChange, busy, noteMissing, amountInvalid, onApprove, onReject }, ref) {
+>(function DecisionBar({ note, onNoteChange, isBudget, amount, onAmountChange, busy, noteMissing, amountInvalid, onApprove, onReject, escalation }, ref) {
   const { t, f } = useI18n();
   const [focused, setFocused] = useState(false);
   const [isMac, setIsMac] = useState(false);
@@ -107,6 +109,32 @@ export const DecisionBar = forwardRef<
         )}
         {amountInvalid && <span className="text-[12px] text-critical-ink">{t("approvals:decision.invalidAmount")}</span>}
 
+        {escalation ? (
+          <div className="ms-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+            {escalation.confirming ? (
+              <>
+                <span className="text-[12.5px] text-critical-ink" role="alert">{t("approvals:escalation.confirmAccept")}</span>
+                <Button variant="ghost" onClick={escalation.onCancel} disabled={busy} className="h-10">
+                  {t("approvals:escalation.cancel")}
+                </Button>
+                <Button variant="danger" onClick={onApprove} disabled={busy} className="h-10">
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {t("approvals:escalation.confirmYes")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={onApprove} disabled={busy} className="h-11 flex-1 text-ink-3 sm:h-10 sm:flex-none">
+                  {t("approvals:escalation.accept", { count: escalation.issues })}
+                </Button>
+                <Button variant="primary" onClick={onReject} disabled={busy} className="h-11 flex-1 sm:h-10 sm:flex-none">
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CornerDownLeft className="h-4 w-4 rtl:-scale-x-100" />}
+                  {t("approvals:escalation.sendBack")}
+                </Button>
+              </>
+            )}
+          </div>
+        ) : (
         <div className="ms-auto flex w-full gap-2 sm:w-auto">
           <Button variant="danger" onClick={onReject} disabled={busy} className="h-11 flex-1 sm:h-10 sm:flex-none">
             <X className="h-4 w-4" />
@@ -128,7 +156,9 @@ export const DecisionBar = forwardRef<
             <Kbd className="hidden border-black/20 bg-black/10 text-accent-ink lg:inline-flex">A</Kbd>
           </Button>
         </div>
+        )}
       </div>
+      {escalation && !escalation.confirming && <p className="mt-1.5 text-end text-[11.5px] text-ink-4">{t("approvals:escalation.sendBackHint")}</p>}
     </div>
   );
 });

@@ -12,6 +12,7 @@ import type { ActionGateway } from "../actions/gateway.js";
 import { dispatchPendingRevisions } from "../repo/dispatch.js";
 import { releaseIncident, settleHealDecision } from "../heal/dispatch.js";
 import { settleRevisionDecision } from "../repo/revisions.js";
+import { buildPlan } from "./work-queue.js";
 
 export const CreateRunSchema = z.object({
   graph: z.enum(WORKFLOW_GRAPHS).default("build"),
@@ -21,7 +22,8 @@ export const CreateRunSchema = z.object({
   instructions: z.string().max(4_000).nullable().default(null),
   requireApprovals: z.boolean().default(true),
   maxAttemptsPerStage: z.number().int().min(1).max(6).default(3),
-  maxDevWorkItems: z.number().int().min(0).max(20).default(3),
+  /** How many of the architecture's work items the Dev stage builds. Default: all of them (the plan is the product). */
+  maxDevWorkItems: z.number().int().min(0).max(20).default(20),
   costLimitUsd: z.number().positive().max(1_000).optional(),
   /** Set by the revision dispatcher: the repository range this run reviews. */
   revision: z
@@ -74,6 +76,13 @@ export class RunService {
       revision: input.revision ?? null,
       incident: input.incident ?? null,
     };
+    // A mission that starts at the Dev stage continues the venture's build plan: the work items not built yet.
+    if (pipeline.includes("dev") && !pipeline.includes("cto") && input.graph === "build") {
+      const plan = await buildPlan(this.db, productId);
+      if (!plan.architectureId) throw new AppError("There is no architecture to build from yet. Run the CTO stage first.", "no_architecture", 409);
+      if (!plan.remaining.length) throw new AppError(`Every work item of the approved architecture is already built (${plan.built.length}).`, "nothing_to_build", 409);
+      runInput.devQueue = plan.remaining.slice(0, input.maxDevWorkItems);
+    }
     const id = crypto.randomUUID();
     const [run] = await this.db
       .insert(workflowRuns)

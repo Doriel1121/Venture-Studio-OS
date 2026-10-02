@@ -19,3 +19,9 @@ export const ACCENTS = ["system", "light", "dark"] as const;
 export type Accent = (typeof ACCENTS)[number];
 export const ACCENT_COOKIE = "vsos-accent";
 export const isAccent = (v: unknown): v is Accent => typeof v === "string" && (ACCENTS as readonly string[]).includes(v);
+
+/** Display size: the whole interface scaled (CSS zoom). "auto" = 90% on laptop-width screens, 100% on large ones. */
+export const DENSITIES = ["auto", "100", "90", "80"] as const;
+export type Density = (typeof DENSITIES)[number];
+export const DENSITY_COOKIE = "vsos-density";
+export const isDensity = (v: unknown): v is Density => typeof v === "string" && (DENSITIES as readonly string[]).includes(v);

@@ -58,19 +58,29 @@ export function ApprovalDetail({
   const amountNum = Number(amount);
   const amountInvalid = isBudget && pending && !(amountNum > 0);
   const artifactLabel = agent ? t(`artifact.${agent.artifactType}` as MessageKey) : t(`approval.${a.type}` as MessageKey);
+  // An escalation still has blocking issues: sending it back to fix them is the default, accepting needs a confirmation.
+  const issues = escalated ? [...new Set([...(p.review?.blockingIssues ?? []), ...(p.review?.requiredChanges ?? [])])] : [];
+  const [confirmAccept, setConfirmAccept] = useState(false);
 
   const approve = () => {
     if (busy || amountInvalid) return;
-    onDecide("approved", note.trim(), isBudget ? amountNum : undefined);
+    if (issues.length && !confirmAccept) {
+      setConfirmAccept(true);
+      return;
+    }
+    const acceptNote = issues.length && !note.trim() ? t("approvals:escalation.acceptNote", { count: issues.length }) : note.trim();
+    onDecide("approved", acceptNote, isBudget ? amountNum : undefined);
   };
   const reject = () => {
     if (busy) return;
-    if (!note.trim()) {
+    // Sending an escalation back needs no typing: the reviewer's issues are the guidance.
+    const text = note.trim() || (issues.length ? `${t("approvals:escalation.defaultNote")}\n${issues.map((i) => `- ${i}`).join("\n")}` : "");
+    if (!text) {
       setNoteMissing(true);
       noteRef.current?.focus();
       return;
     }
-    onDecide("rejected", note.trim());
+    onDecide("rejected", text);
   };
 
   useEffect(() => {
@@ -171,6 +181,20 @@ export function ApprovalDetail({
                 <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">
                   {attempts ? t("approvals:escalationBody", { count: attempts }) : t("approvals:escalation.generic")}
                 </p>
+                {issues.length > 0 && (
+                  <div className="mt-3">
+                    <div className="text-[12.5px] font-medium text-critical-ink">{t("approvals:escalation.issuesTitle", { count: issues.length })}</div>
+                    <ul className="mt-1.5 space-y-1">
+                      {issues.slice(0, 8).map((issue, i) => (
+                        <li key={i} dir="auto" className="flex gap-2 text-[12.5px] leading-snug text-ink-1">
+                          <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-critical-ink" aria-hidden />
+                          <span className="min-w-0 break-words">{issue}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {issues.length > 8 && <div className="mt-1 text-[12px] text-ink-3">{t("approvals:escalation.more", { count: issues.length - 8 })}</div>}
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
@@ -276,6 +300,7 @@ export function ApprovalDetail({
           amountInvalid={amountInvalid}
           onApprove={approve}
           onReject={reject}
+          escalation={issues.length ? { issues: issues.length, confirming: confirmAccept, onCancel: () => setConfirmAccept(false) } : undefined}
         />
       )}
     </div>

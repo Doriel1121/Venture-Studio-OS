@@ -21,6 +21,24 @@ export function citedUrls(o: Campaign): Array<string | null> {
   ];
 }
 
+/**
+ * Budget totals are sums of the line items, the remaining budget comes from <budget>, the reserve is what is left,
+ * and a channel's paid spend is the sum of its distribution lines: all derived, so computed rather than trusted.
+ * Whether the plan fits the budget is still validated.
+ */
+export function normalizeCampaign(o: Campaign, ctx: AgentContext): Campaign {
+  const b = o.budgetAllocation;
+  const prod = round2(sum(b.lineItems.filter((l) => l.category === "content_production").map((l) => l.amountUsd)));
+  const dist = round2(sum(b.lineItems.filter((l) => l.category === "distribution").map((l) => l.amountUsd)));
+  const remaining = round2(ctx.product.budget.remainingUsd);
+  const total = round2(prod + dist);
+  return {
+    ...o,
+    channelStrategy: o.channelStrategy.map((c) => ({ ...c, paidSpendUsd: round2(sum(b.lineItems.filter((l) => l.category === "distribution" && l.channelId === c.id).map((l) => l.amountUsd))) })),
+    budgetAllocation: { ...b, contentProductionTotalUsd: prod, distributionTotalUsd: dist, totalRequestedUsd: total, remainingBudgetUsdAtPlanning: remaining, unallocatedReserveUsd: round2(remaining - total) },
+  };
+}
+
 export function validateCampaign(o: Campaign, ctx: AgentContext): string[] {
   const issues: string[] = [];
   const research = readUpstream(ctx, "researcher");

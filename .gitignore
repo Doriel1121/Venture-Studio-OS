@@ -10,3 +10,6 @@ next-env.d.ts
 
 # Binary assets produced by agents (recordings, screenshots)
 data/
+
+# Local diagnostics (prompt dumps)
+.debug/

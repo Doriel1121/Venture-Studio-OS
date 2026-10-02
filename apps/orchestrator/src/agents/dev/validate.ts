@@ -2,6 +2,7 @@ import { duplicateIds, unknownRefs } from "../common.js";
 import { readUpstream } from "../contracts.js";
 import type { AgentContext } from "../types.js";
 import type { DevOutput } from "./schema.js";
+import { earlierChangeSets } from "./stack.js";
 
 export const BRANCH_PATTERN = /^(feat|fix|chore|refactor)\/[a-z0-9-]+$/;
 export const CONVENTIONAL_TITLE_PATTERN =
@@ -43,6 +44,61 @@ function scanSecrets(where: string, text: string | null, issues: string[]): void
   for (const [re, label] of SECRETS) if (re.test(text)) issues.push(`${where} appears to contain ${label}; never include secrets`);
 }
 
+/** `.env`, `.env.local`, `apps/web/.env.production`… but not `.env.example` / `.env.sample` / `.env.template`. */
+const ENV_FILE = /(^|\/)\.env(\.(?!example$|sample$|template$)[^/]+)?$/;
+
+/** Executables the sandbox allows directly; anything else that looks like a project binary runs through npx. */
+const SANDBOX_BINARIES = new Set(["npm", "pnpm", "yarn", "npx", "node", "bun", "git"]);
+
+/**
+ * Mechanical fixes, never content decisions:
+ * - a path written as `./src/x` or with backslashes becomes `src/x`;
+ * - a test file also listed under files (common when the change set is written in parts) is kept once, under tests;
+ *   a path listed twice in the same list keeps its last version;
+ * - a project binary used as a command (`tsc --noEmit`, `next lint`, `prisma migrate deploy`) runs via `npx`, the
+ *   form the sandbox's command allow-list accepts.
+ */
+export function normalizeDev(o: DevOutput, ctx?: AgentContext): DevOutput {
+  const base = normalizeDevFiles(o);
+  if (!ctx) return base;
+  // Component ids on files are traceability, not code: ids that exist in neither the architecture nor the design
+  // are dropped (a file left without any falls back to the work item's own components).
+  const arch = readUpstream(ctx, "cto");
+  const design = readUpstream(ctx, "cdo");
+  if (!arch) return base;
+  const archIds = new Set(arch.components.map((c) => c.id));
+  const valid = new Set([...archIds, ...(design?.components.map((c) => c.id) ?? [])]);
+  const fallback = (ctx.workItem?.components ?? []).filter((id) => archIds.has(id));
+  // Traceability and configuration are architecture-level: design / invented ids there are dropped too.
+  const archOnly = (ids: string[], keepWhenEmpty: boolean) => {
+    const kept = ids.filter((id) => archIds.has(id));
+    return kept.length || !keepWhenEmpty ? kept : fallback;
+  };
+  return {
+    ...base,
+    files: base.files.map((f) => {
+      const ids = f.componentIds.filter((id) => valid.has(id));
+      return { ...f, componentIds: ids.length ? ids : fallback.length ? fallback : f.componentIds };
+    }),
+    traceability: { ...base.traceability, componentIds: [...new Set([...archOnly(base.traceability.componentIds, true), ...fallback])] },
+    configuration: base.configuration.map((e) => ({ ...e, componentIds: archOnly(e.componentIds, false) })),
+  };
+}
+
+function normalizeDevFiles(o: DevOutput): DevOutput {
+  const clean = (p: string) => p.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  const lastByPath = <T extends { path: string }>(items: T[]) => [...new Map(items.map((x) => [clean(x.path), { ...x, path: clean(x.path) }])).values()];
+  const tests = lastByPath(o.tests);
+  const testPaths = new Set(tests.map((t) => t.path));
+  // Environment files hold machine-specific values and secrets: never committed (.env.example documents them).
+  const files = lastByPath(o.files).filter((f) => !testPaths.has(f.path) && !ENV_FILE.test(f.path));
+  const commands = o.commands.map((c) => {
+    const bin = c.command.trim().split(/\s+/)[0] ?? "";
+    return SANDBOX_BINARIES.has(bin) || !/^[a-z0-9@][a-z0-9@._/-]*$/i.test(bin) ? c : { ...c, command: `npx ${c.command.trim()}` };
+  });
+  return { ...o, files: files.length ? files : o.files, tests, commands };
+}
+
 export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   const issues: string[] = [];
   const wi = ctx.workItem;
@@ -65,6 +121,8 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   const dupPaths = duplicateIds(allPaths.map((p) => ({ id: p })));
   if (dupPaths.length) issues.push(`duplicate file paths across files/tests: ${dupPaths.join(", ")}`);
   const pathSet = new Set(allPaths);
+  // Files that already exist in the project (earlier work items, the repository): explanations may cite them.
+  const projectPaths = new Set([...allPaths, ...earlierChangeSets(ctx, o.workItemId, { venture: true }).flatMap((c) => [...c.files.map((f) => f.path), ...c.tests.map((t) => t.path)]), ...(ctx.codebase?.tree ?? [])]);
   const writtenPaths = new Set([...o.files.filter((f) => f.action !== "delete").map((f) => f.path), ...o.tests.map((t) => t.path)]);
 
   // ── File content completeness ──
@@ -119,8 +177,8 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
         issues.push(`test case '${tcId}' is cited for criterion ${cov.criterionNumber} but does not list it in criterionNumbers`);
       }
     }
-    const missingFiles = unknownRefs(cov.filePaths, pathSet);
-    if (missingFiles.length) issues.push(`criterion ${cov.criterionNumber} references files not in the change set: ${missingFiles.join(", ")}`);
+    const missingFiles = unknownRefs(cov.filePaths, projectPaths);
+    if (missingFiles.length) issues.push(`criterion ${cov.criterionNumber} references files that are neither in the change set nor in the project: ${missingFiles.join(", ")}`);
     if (cov.filePaths.length === 0) issues.push(`criterion ${cov.criterionNumber} names no implementing files`);
   }
   if (wi) {
@@ -140,7 +198,7 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   if (orders.some((ord, i) => ord !== i + 1)) issues.push("implementationPlan orders must be 1..n without gaps or duplicates");
   const dupSteps = duplicateIds(o.implementationPlan);
   if (dupSteps.length) issues.push(`duplicate plan step ids: ${dupSteps.join(", ")}`);
-  const planPaths = unknownRefs(o.implementationPlan.flatMap((s) => s.filePaths), pathSet);
+  const planPaths = unknownRefs(o.implementationPlan.flatMap((s) => s.filePaths), projectPaths);
   if (planPaths.length) issues.push(`implementationPlan references files not in the change set: ${planPaths.join(", ")}`);
 
   // ── Commands ──
@@ -163,7 +221,14 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   // ── Configuration ──
   const dupEnv = duplicateIds(o.configuration.map((e) => ({ id: e.name })));
   if (dupEnv.length) issues.push(`duplicate env vars: ${dupEnv.join(", ")}`);
-  const codeText = [...o.files.map((f) => f.content ?? ""), ...o.tests.map((t) => t.content)].join("\n");
+  // The project's code, not only this change set: a variable is often read by code an earlier work item wrote
+  // (e.g. DATABASE_URL in the Prisma schema), or by the repository's existing files.
+  const codeText = [
+    ...o.files.map((f) => f.content ?? ""),
+    ...o.tests.map((t) => t.content),
+    ...earlierChangeSets(ctx, o.workItemId, { venture: true }).flatMap((c) => [...c.files.map((f) => f.content ?? ""), ...c.tests.map((t) => t.content)]),
+    ...(ctx.codebase?.files ?? []).map((f) => (f as { content?: string }).content ?? ""),
+  ].join("\n");
   for (const e of o.configuration) {
     if (!ENV_NAME_PATTERN.test(e.name)) issues.push(`env var '${e.name}' must be UPPER_SNAKE_CASE`);
     if (e.secret && e.defaultValue !== null) issues.push(`secret env var '${e.name}' must not have a default value`);
@@ -175,7 +240,7 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   // ── Observability / security references ──
   const refPaths = unknownRefs(
     [...o.observability.flatMap((x) => x.filePaths), ...o.securityConsiderations.flatMap((x) => x.filePaths)],
-    pathSet,
+    projectPaths,
   );
   if (refPaths.length) issues.push(`observability/security entries reference files not in the change set: ${refPaths.join(", ")}`);
   for (const [label, list] of [
@@ -220,11 +285,15 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
   }
   if (arch) {
     const archIds = arch.components.map((c) => c.id);
-    const bad = unknownRefs(
-      [...fileComponents, ...o.traceability.componentIds, ...o.configuration.flatMap((e) => e.componentIds)],
-      archIds,
-    );
-    if (bad.length) issues.push(`unknown architecture component ids: ${bad.join(", ")}`);
+    // A UI file implements DESIGN components (the CDO's button, empty state…) as well as an architecture
+    // component: both are valid on a file. Traceability and configuration stay architecture-level.
+    const designIds = design ? design.components.map((c) => c.id) : [];
+    const badOnFiles = unknownRefs(fileComponents, [...archIds, ...designIds]);
+    const badArchLevel = unknownRefs([...o.traceability.componentIds, ...o.configuration.flatMap((e) => e.componentIds)], archIds);
+    // Name where and which ids are valid: an error the model cannot act on makes it deliberate instead of fixing.
+    const list = (ids: string[]) => (ids.length > 25 ? `${ids.slice(0, 25).join(", ")}, …` : ids.join(", ")) || "none";
+    if (badOnFiles.length) issues.push(`files[].componentIds has unknown ids: ${badOnFiles.join(", ")}. Valid: architecture components (${list(archIds)}) or design components (${list(designIds)}).`);
+    if (badArchLevel.length) issues.push(`traceability/configuration componentIds must be architecture components only (${list(archIds)}); not valid there: ${badArchLevel.join(", ")}.`);
     const badDeps = unknownRefs(o.traceability.dependsOnWorkItemIds, arch.workItems.map((w) => w.id));
     if (badDeps.length) issues.push(`unknown work item ids in dependsOnWorkItemIds: ${badDeps.join(", ")}`);
   }

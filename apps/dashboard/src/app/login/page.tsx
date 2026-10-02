@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const dest = safeNextPath(next ?? null);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4">
+    <main className="flex min-h-[calc(100dvh/var(--z))] items-center justify-center px-4">
       <form action={login} className="panel w-full max-w-sm rounded-[32px] p-8 shadow-[var(--shadow-pop)]">
         <LogoMark size={44} />
         <p className="eyebrow mt-6">{t("auth:eyebrow")}</p>

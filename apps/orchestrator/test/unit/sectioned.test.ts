@@ -20,8 +20,8 @@ describe("sectioned generation", () => {
   });
 
   it("caps each part at about twice its expected size plus reasoning room, within the role limit", () => {
-    expect(partOutputLimit({ keys: ["a"], estimatedTokens: 3_000 }, 64_000)).toBe(24_000);
-    expect(partOutputLimit({ keys: ["dataModel"], estimatedTokens: 11_800 }, 64_000)).toBe(31_600);
+    expect(partOutputLimit({ keys: ["a"], estimatedTokens: 3_000 }, 64_000)).toBe(20_000);
+    expect(partOutputLimit({ keys: ["dataModel"], estimatedTokens: 11_800 }, 64_000)).toBe(27_600);
     expect(partOutputLimit({ keys: ["a"], estimatedTokens: 40_000 }, 64_000)).toBe(64_000);
   });
 

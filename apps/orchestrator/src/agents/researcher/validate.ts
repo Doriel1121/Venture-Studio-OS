@@ -18,6 +18,18 @@ export function allEvidence(o: ResearchOutput): Array<{ where: string; ev: Evide
   return out;
 }
 
+/** RICE scores are arithmetic on the other three inputs: computed, not trusted from the model. */
+export function normalizeResearch(o: ResearchOutput): ResearchOutput {
+  return {
+    ...o,
+    opportunities: o.opportunities.map((op) => {
+      const { reach, impact, confidence, effort } = op.riceScore;
+      const score = effort > 0 ? Math.round(((reach * impact * (confidence / 100)) / effort) * 100) / 100 : 0;
+      return { ...op, riceScore: { ...op.riceScore, score } };
+    }),
+  };
+}
+
 export function validateResearch(o: ResearchOutput, ctx: AgentContext): string[] {
   const issues: string[] = [];
 

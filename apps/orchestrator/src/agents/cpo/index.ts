@@ -5,7 +5,7 @@ import { mockPrd } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderPrd } from "./render.js";
 import { PrdSchema, type PrdOutput } from "./schema.js";
-import { validatePrd } from "./validate.js";
+import { normalizePrd, validatePrd } from "./validate.js";
 
 export type { PrdOutput } from "./schema.js";
 
@@ -144,6 +144,7 @@ export const agent: AgentDefinition<PrdOutput> = {
   memoryQuery: (ctx) =>
     `PRD requirements prioritization success metrics pricing for ${ctx.product.name} (${ctx.product.profile.category ?? "SaaS"}); lessons on acceptance criteria, scope, non-goals and metrics`,
   taskBrief,
+  normalize: normalizePrd,
   validate: validatePrd,
   summarize: (o) => {
     const count = (p: string) => o.requirements.filter((r) => r.priority === p).length;

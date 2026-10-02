@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SettingsView } from "@/components/settings/settings-view";
-import { getAccent, getI18n } from "@/i18n/server";
+import { getAccent, getDensity, getI18n } from "@/i18n/server";
 import { api, safe } from "@/lib/api";
 import pkg from "../../../../package.json";
 
@@ -10,6 +10,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const [{ locale }, accent, health, agents, models] = await Promise.all([getI18n(), getAccent(), safe(api.health()), safe(api.agents()), safe(api.systemModels())]);
-  return <SettingsView locale={locale} accent={accent} health={health} agents={agents} models={models} version={pkg.version} />;
+  const [{ locale }, accent, density, health, agents, models] = await Promise.all([getI18n(), getAccent(), getDensity(), safe(api.health()), safe(api.agents()), safe(api.systemModels())]);
+  return <SettingsView locale={locale} accent={accent} density={density} health={health} agents={agents} models={models} version={pkg.version} />;
 }

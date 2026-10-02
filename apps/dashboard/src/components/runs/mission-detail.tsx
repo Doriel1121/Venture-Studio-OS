@@ -17,6 +17,9 @@ import { Dialog, useToast } from "../ui/interactive";
 import { Button, EmptyState, Meter, Panel, cn } from "../ui/primitives";
 import { RunFailureCard } from "./run-failure";
 import { RunActivity } from "./run-activity";
+import { RunLiveStatus } from "./run-live-status";
+import { CodeDelivery } from "./code-delivery";
+import { BuildProgress } from "./build-progress";
 import { ACTIVE_RUN, DEFAULT_COST_CAP, formatDuration, stagesOf, type StageView } from "./run-model";
 import { ReviewTheater } from "./review-theater";
 import { StageTimeline } from "./stage-timeline";
@@ -36,11 +39,12 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
   const { ventures } = useShell();
   const active = ACTIVE_RUN.has(run.status);
   const [now, setNow] = useState(renderedAt);
+  // Ticks while the mission can still change (also counts down an automatic retry of a failed run).
   useEffect(() => {
-    if (!active) return;
+    if (!active && !(run.status === "failed" && run.failure?.nextRetryAt)) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [active]);
+  }, [active, run.status, run.failure?.nextRetryAt]);
 
   const stages = useMemo(() => stagesOf(run, now), [run, now]);
   const [sel, setSel] = useState(() => defaultSelection(stagesOf(run, renderedAt)));
@@ -94,9 +98,11 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
                 <span>—</span>
               )}
             </div>
-            <h1 className="font-display text-[26px] font-medium leading-[1.12] tracking-tight text-ink-1 sm:text-[36px]" dir="auto">
-              {run.goal}
+            <h1 className="font-display text-[24px] font-medium leading-[1.15] tracking-tight text-ink-1 sm:text-[30px]" dir="auto">
+              {t("runs:detail.title", { graph: t(`graph.${run.graph}` as MessageKey) })}
+              {venture && <span className="text-ink-3"> · {venture.name}</span>}
             </h1>
+            <MissionBrief goal={run.goal} />
             <div className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px]">
               <StatusPill status={run.status} />
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-2 py-0.5 text-ink-2">
@@ -111,6 +117,9 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
                   · {t("runs:detail.finished")} <RelativeTime date={run.finishedAt} />
                 </span>
               )}
+            </div>
+            <div className="mt-4">
+              <RunLiveStatus run={run} events={events} now={now} />
             </div>
             {run.input?.options?.instructions && (
               <div className="mt-5 flex gap-3 rounded-2xl border border-line bg-surface-inset/50 p-4 text-[13.5px] leading-relaxed text-ink-2">
@@ -209,6 +218,17 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
         </motion.div>
       )}
 
+      {run.graph !== "growth" && run.artifacts.some((a) => a.type === "code_change") && (
+        <motion.div {...rise(3)} id="delivery" className="grid items-start gap-6 xl:grid-cols-12">
+          <div className="xl:col-span-7">
+            <CodeDelivery runId={run.id} />
+          </div>
+          <div className="xl:col-span-5">
+            <BuildProgress productId={run.productId} ventureName={venture?.name ?? ""} active={active} />
+          </div>
+        </motion.div>
+      )}
+
       <div className="grid items-start gap-6 xl:grid-cols-12">
         <motion.div {...rise(4)} className="xl:col-span-7">
           <Panel
@@ -272,6 +292,26 @@ export function MissionDetail({ run, agents, events, recordings, renderedAt }: {
             <RecordingGallery assets={recordings} />
           </Panel>
         </motion.div>
+      )}
+    </div>
+  );
+}
+
+/** The mission's goal is a full brief (problem, audience, constraints): two lines, expandable. */
+function MissionBrief({ goal }: { goal: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const long = goal.length > 180;
+  return (
+    <div className="mt-2.5 max-w-[80ch]">
+      <div className="eyebrow mb-1">{t("runs:detail.brief")}</div>
+      <p dir="auto" className={cn("text-[13.5px] leading-relaxed text-ink-2", !open && long && "line-clamp-2")}>
+        {goal}
+      </p>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1 text-[12.5px] font-medium text-accent hover:underline">
+          {open ? t("runs:detail.showLess") : t("runs:detail.showMore")}
+        </button>
       )}
     </div>
   );

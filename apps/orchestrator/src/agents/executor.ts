@@ -6,7 +6,7 @@ import type { ModelRegistry } from "../llm/model-registry.js";
 import type { CallAttribution, WebResearchResult } from "../llm/types.js";
 import { STUDIO_OPERATING_PRINCIPLES } from "./common.js";
 import { renderContext } from "./context.js";
-import { partOutputLimit, pickKeys, planSections, sectionInstructions } from "./sectioned.js";
+import { partOutputLimit, pickKeys, planSections, sectionInstructions, usedIds } from "./sectioned.js";
 import { CRITIC_SYSTEM_PROMPT, CriticReviewSchema, mockPassingReview, renderRubric, scoreReview, type CriticVerdict } from "./critic.js";
 import type { AgentContext, AnyAgentDefinition } from "./types.js";
 
@@ -22,7 +22,20 @@ export interface ActResult<T> {
   output: T;
   costUsd: number;
   model: string;
+  /** Set when the draft was corrected in place: the top-level fields that changed. */
+  revisedFields?: string[];
 }
+
+const REVISION_INSTRUCTIONS = `<revision_mode>
+Your previous draft is in <previous_attempt>, with the reviewer's verdict. Correct it; do not rewrite it.
+- Fix EVERY issue listed there (validationIssues, blockingIssues, requiredChanges, low scores) and follow any <ceo_feedback>.
+- Return ONLY the top-level fields you change, and list their names in "revisedFields". Each returned field replaces
+  the old one entirely, so write it in full. Every field you leave out is kept exactly as it was.
+- Answer with the JSON object only: no commentary, no reasoning text inside it.
+- Do not touch fields that need no change. Keep ids stable; if you must change an id, also return every field that
+  references it, updated.
+- Before answering, check each listed issue against your corrected fields: none may remain.
+</revision_mode>`;
 
 export class AgentExecutor {
   constructor(
@@ -55,15 +68,37 @@ export class AgentExecutor {
 
   async act<T>(def: AnyAgentDefinition, ctx: AgentContext, attribution: CallAttribution): Promise<ActResult<T>> {
     const model = this.models.get(def.role);
+    // A draft sent back by the automated checks is re-checked first, with today's rules and context: complaints
+    // that no longer apply (a rule fixed since, code that now exists) are dropped. Asking a model to fix a problem
+    // that is not there makes it deliberate without end (measured: 313k characters of reasoning, no answer).
+    const prev = ctx.previousAttempt;
+    if (prev?.output && prev.verdict.source === "validation" && !prev.verdict.passed && model.provider !== "mock") {
+      const draft = def.normalize ? def.normalize(prev.output, ctx) : prev.output;
+      const current = def.validate(draft, ctx);
+      if (current.length === 0 && ctx.ceoFeedback.length === 0) return { output: draft as T, costUsd: 0, model: model.model, revisedFields: [] };
+      // "Fix: <issue>" required changes echo the issues: keep only those still true, plus any other guidance.
+      const requiredChanges = (prev.verdict.requiredChanges ?? []).filter((r) => !r.startsWith("Fix: ") || current.includes(r.slice(5)));
+      ctx = { ...ctx, previousAttempt: { ...prev, verdict: { ...prev.verdict, validationIssues: current, blockingIssues: current, requiredChanges } } };
+    }
     const system = `${STUDIO_OPERATING_PRINCIPLES}\n\n${def.systemPrompt}`;
     const user = renderContext(def, ctx);
+    if (model.provider !== "mock" && ctx.previousAttempt?.output && def.schema instanceof z.ZodObject) {
+      try {
+        const revised = await this.revise<T>(def, ctx, attribution, model, system, user);
+        if (revised) return revised;
+      } catch (err) {
+        // A correction the model cannot finish (it deliberates or loops) falls back to a fresh draft, reviewed the
+        // same way, instead of stopping the stage. Other errors (provider down, budget) still propagate.
+        if (!(err instanceof StructuredOutputError && /truncat/i.test(err.message))) throw err;
+      }
+    }
     const plan = model.provider === "mock" ? null : planSections(def.schema, this.reference(def, ctx));
 
     let output: T;
     let costUsd = 0;
     let served = model.model;
     if (!plan) {
-      const result = await this.gateway.generate<T>({ model, system, user, schema: def.schema, schemaName: def.schemaName, attribution: { ...attribution, purpose: "agent" }, mock: () => def.mock(ctx) as T });
+      const result = await this.gateway.generate<T>({ model, system, user, schema: def.schema, schemaName: def.schemaName, attribution: { ...attribution, purpose: "agent" }, mock: () => def.mock(ctx) as T, label: "Writing the draft", step: { kind: "draft" } });
       output = result.data;
       costUsd = result.costUsd;
       served = result.model;
@@ -84,6 +119,8 @@ export class AgentExecutor {
           user: `${user}\n\n${sectionInstructions(plan, i, written)}`,
           schema: partSchema,
           schemaName: `${def.schemaName}_part_${i + 1}_of_${plan.length}`,
+          label: `Writing part ${i + 1} of ${plan.length} (${part.keys.join(", ")})`,
+          step: { kind: "part", part: i + 1, parts: plan.length, fields: part.keys },
           attribution: { ...attribution, purpose: "agent" },
           mock: () => pickKeys(def.mock(ctx) as Record<string, unknown>, part.keys),
         });
@@ -99,6 +136,46 @@ export class AgentExecutor {
     }
     if (def.normalize) output = def.normalize(output, ctx) as T;
     return { output, costUsd, model: served };
+  }
+
+  /**
+   * Targeted revision: the reviewed draft is corrected, not rewritten. The model returns only the top-level fields it
+   * changes (each complete); everything else is kept verbatim. A full rewrite fixes the flagged issue but makes new
+   * mistakes elsewhere, so revisions never converged; a correction keeps everything that already passed.
+   * Returns null when the model changed nothing (then the caller writes a fresh draft).
+   */
+  private async revise<T>(def: AnyAgentDefinition, ctx: AgentContext, attribution: CallAttribution, model: ReturnType<ModelRegistry["get"]>, system: string, user: string): Promise<ActResult<T> | null> {
+    const previous = ctx.previousAttempt!.output as Record<string, unknown>;
+    const v = ctx.previousAttempt!.verdict;
+    const issueCount = new Set([...(v.validationIssues ?? []), ...(v.blockingIssues ?? []), ...(v.requiredChanges ?? [])]).size + ctx.ceoFeedback.length;
+    const schema = def.schema as z.ZodObject;
+    const keys = Object.keys(schema.shape) as [string, ...string[]];
+    // Strict structured output (Cohere) rejects an object without required fields, and the fallback without a
+    // schema lets the model ramble: the list of changed fields is required, the fields themselves optional.
+    const revisionSchema = schema.partial().extend({
+      revisedFields: z.array(z.enum(keys)).min(1).describe("The top-level fields you return below (only those you changed)"),
+    });
+    // "References unknown id X" is only fixable when the valid ids are in view: list every id that exists.
+    const known = [...new Set([...usedIds(previous), ...Object.values(ctx.upstream).flatMap((u) => (u ? [...usedIds(u.output)] : []))])];
+    const knownIds = known.length ? `\n<known_ids>\nIds that exist (in your draft and the upstream artifacts). Reference only these, or ids you define in this answer:\n${known.slice(0, 600).join(", ")}\n</known_ids>` : "";
+    const result = await this.gateway.generate<Record<string, unknown>>({
+      model,
+      system,
+      user: `${user}\n\n${REVISION_INSTRUCTIONS}${knownIds}`,
+      schema: revisionSchema,
+      schemaName: `${def.schemaName}_revision`,
+      label: `Correcting the draft (${issueCount} issue${issueCount === 1 ? "" : "s"})`,
+      step: { kind: "revision", issues: issueCount },
+      attribution: { ...attribution, purpose: "agent" },
+      mock: () => ({}),
+    });
+    const changed = Object.keys(result.data).filter((k) => k !== "revisedFields" && k in schema.shape && result.data[k] !== undefined);
+    if (!changed.length) return null;
+    const merged = schema.safeParse({ ...previous, ...pickKeys(result.data, changed) });
+    if (!merged.success) return null;
+    let output = merged.data as T;
+    if (def.normalize) output = def.normalize(output, ctx) as T;
+    return { output, costUsd: result.costUsd, model: result.model, revisedFields: changed };
   }
 
   /** Parts written so far per task prompt (bounded: oldest dropped first). */
@@ -155,6 +232,8 @@ export class AgentExecutor {
       schema: CriticReviewSchema,
       schemaName: "critic_review",
       attribution: { ...attribution, purpose: "critic" },
+      label: "Critic reviewing the draft",
+      step: { kind: "review" },
       mock: () => mockPassingReview(def.rubric),
     });
     const review = result.data;

@@ -198,6 +198,12 @@ export class WorkflowStore {
     return { rows, fromRun: false };
   }
 
+  /** The venture's artifacts of a type, oldest first (bounded to the most recent `limit`). */
+  async productArtifactsOfType(productId: string, type: ArtifactType, limit = 30): Promise<ArtifactRow[]> {
+    const rows = await this.db.select().from(artifacts).where(and(eq(artifacts.productId, productId), eq(artifacts.type, type))).orderBy(desc(artifacts.createdAt)).limit(limit);
+    return rows.reverse();
+  }
+
   /** Change-log entries of this run (draft PRs, previews…); for runs without their own changes, the venture's recent ones. */
   async runChanges(runId: string, productId: string) {
     const own = await this.db.select().from(changeLog).where(eq(changeLog.runId, runId)).orderBy(asc(changeLog.createdAt));

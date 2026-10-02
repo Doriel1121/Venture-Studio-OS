@@ -56,7 +56,7 @@ export function Dialog({
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
-            className={cn("panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none shadow-[var(--shadow-pop)] sm:rounded-[28px]", widths[size])}
+            className={cn("panel relative flex max-h-[calc(92dvh/var(--z))] w-full flex-col overflow-hidden rounded-b-none shadow-[var(--shadow-pop)] sm:rounded-[28px]", widths[size])}
             initial={{ opacity: 0, y: 40, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.97 }}

@@ -82,7 +82,7 @@ export function ArtifactPanel({
       <Dialog open={fullscreen} onClose={() => onFullscreenChange(false)} size="xl" title={docTitle ?? label} description={`${label} · ${t("approvals:readTime", { count: minutes })}`}>
         <div className="flex gap-8">
           {headings.length > 2 && (
-            <nav aria-label={t("approvals:artifact.contents")} className="sticky top-0 hidden max-h-[70dvh] w-52 shrink-0 self-start overflow-y-auto md:block">
+            <nav aria-label={t("approvals:artifact.contents")} className="sticky top-0 hidden max-h-[calc(70dvh/var(--z))] w-52 shrink-0 self-start overflow-y-auto md:block">
               <div className="eyebrow mb-2">{t("approvals:artifact.contents")}</div>
               <ul className="space-y-0.5 border-s border-line">
                 {headings.map((h, i) => (

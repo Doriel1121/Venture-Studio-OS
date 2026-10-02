@@ -56,6 +56,8 @@ export interface StageView {
   state: StageState;
   tasks: Task[];
   bestScore: number | null;
+  /** Reviewed only by the automated checks (never reached the Critic). */
+  unscored: boolean;
   attemptsUsed: number;
   attemptsMax: number;
   revisionRounds: number;
@@ -64,7 +66,13 @@ export interface StageView {
   approvals: Approval[];
 }
 
-export const bestScore = (reviews: CriticVerdict[]) => (reviews.length ? Math.max(...reviews.map((r) => r.weightedScore)) : null);
+/** Best Critic score. Drafts that failed the automated checks were never scored (their 0 is not a grade). */
+export const bestScore = (reviews: CriticVerdict[]) => {
+  const scored = reviews.filter((r) => r.source !== "validation" && !r.qa);
+  return scored.length ? Math.max(...scored.map((r) => r.weightedScore)) : null;
+};
+/** Reviewed, but only by the automated checks: shown as "Not scored" with the reason. */
+export const onlyChecked = (reviews: CriticVerdict[]) => reviews.length > 0 && bestScore(reviews) === null;
 export const roundsOf = (reviews: CriticVerdict[]) => reviews.reduce((m, r) => Math.max(m, r.round ?? 0), 0);
 
 export function taskDuration(t: Task, now: number): number | null {
@@ -94,6 +102,7 @@ export function stagesOf(run: RunDetail, now: number): StageView[] {
       state: aggregateState(tasks.map(taskState), fallback[index]?.state ?? "queued"),
       tasks,
       bestScore: bestScore(reviews),
+      unscored: onlyChecked(reviews),
       attemptsUsed: tasks.reduce((s, t) => s + t.attempts, 0),
       attemptsMax: tasks.reduce((s, t) => s + t.maxAttempts, 0) || run.input?.options?.maxAttemptsPerStage || 0,
       revisionRounds: tasks.reduce((m, t) => Math.max(m, roundsOf(t.reviews ?? [])), 0),

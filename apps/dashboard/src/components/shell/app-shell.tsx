@@ -91,7 +91,7 @@ export function AppShell({
     <ShellContext.Provider value={{ ventures, pendingApprovals, llmMode, orchestratorUp, canSignOut, openPalette, openLaunch, openNewVenture }}>
       <ToastProvider>
         <LiveProvider initialEvents={initialEvents}>
-          <div className="relative z-10 flex min-h-dvh overflow-x-clip">
+          <div className="relative z-10 flex min-h-[calc(100dvh/var(--z))] overflow-x-clip">
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col">
               <Topbar />
@@ -146,7 +146,7 @@ function Sidebar() {
     <motion.aside
       animate={{ width: collapsed ? 84 : 272 }}
       transition={{ type: "spring", damping: 30, stiffness: 260 }}
-      className="sticky top-0 hidden h-dvh shrink-0 p-3 pe-0 lg:block"
+      className="sticky top-0 hidden h-[calc(100dvh/var(--z))] shrink-0 p-3 pe-0 lg:block"
     >
       <div className="panel flex h-full flex-col overflow-hidden rounded-[28px]">
         <div className={cn("flex items-center gap-3 pb-4 pt-5", collapsed ? "justify-center px-0" : "px-5")}>

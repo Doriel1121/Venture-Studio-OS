@@ -179,7 +179,13 @@ export function createGithubTools(fetchImpl: typeof fetch = fetch): AnyToolDefin
       if (meta.permissions && meta.permissions.push === false) throw new Error("The GitHub token cannot push to this repository");
       const baseBranch = i.baseBranch ?? meta.default_branch;
       if (i.branch === baseBranch) throw new Error("Refusing to write to the base branch");
-      const ref = await gh<{ object: { sha: string } }>("GET", `${base}/git/ref/heads/${encodeURIComponent(baseBranch)}`);
+      const ref = await gh<{ object: { sha: string } }>("GET", `${base}/git/ref/heads/${encodeURIComponent(baseBranch)}`).catch((err: unknown) => {
+        // GitHub answers 409 "Git Repository is empty" when there is no commit to branch from.
+        if (/\b409\b|is empty/i.test((err as Error).message)) {
+          throw new Error(`The repository ${repo.owner}/${repo.repo} has no commits, so a pull request has no base branch. Initialize it (Pipeline tab → Repository → Initialize repository), then retry the mission.`);
+        }
+        throw err;
+      });
       const baseCommit = await gh<{ tree: { sha: string } }>("GET", `${base}/git/commits/${ref.object.sha}`);
       const tree = [];
       for (const f of i.files) {

@@ -10,14 +10,30 @@ import { useToast } from "../ui/interactive";
 
 type ConnState = "connecting" | "open" | "offline";
 
+/** Ephemeral "what is the model doing right now" status of a run (never stored server-side). */
+export interface LivePulse {
+  runId: string;
+  agentRole: AgentRole | null;
+  phase: "waiting" | "writing" | "done";
+  label: string;
+  step: { kind: "draft" | "part" | "revision" | "review"; part?: number; parts?: number; fields?: string[]; issues?: number } | null;
+  model: string;
+  startedAt: string;
+  answerChars: number;
+  thinkingChars: number;
+  /** When this pulse arrived (client clock). */
+  receivedAt: number;
+}
+
 interface LiveValue {
   state: ConnState;
   events: AgentEvent[];
+  pulses: Map<string, LivePulse>;
   /** Roles that emitted an activity event recently (drives "working" glows). */
   activeRoles: Set<AgentRole>;
 }
 
-const LiveContext = createContext<LiveValue>({ state: "connecting", events: [], activeRoles: new Set() });
+const LiveContext = createContext<LiveValue>({ state: "connecting", events: [], pulses: new Map(), activeRoles: new Set() });
 export const useLive = () => useContext(LiveContext);
 
 /** Events that change what server components show: refresh the route when they arrive. */
@@ -30,6 +46,7 @@ export function LiveProvider({ children, initialEvents = [] }: { children: React
   const { t } = useI18n();
   const [state, setState] = useState<ConnState>("connecting");
   const [events, setEvents] = useState<AgentEvent[]>(initialEvents);
+  const [pulses, setPulses] = useState<Map<string, LivePulse>>(() => new Map());
   const [now, setNow] = useState(() => Date.now());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -52,7 +69,7 @@ export function LiveProvider({ children, initialEvents = [] }: { children: React
       };
       es.onmessage = handle;
       // Named events (event: <type>) don't reach onmessage; subscribe to the ones we render.
-      for (const type of ["llm.call", "agent.acting", "stage.skipped", ...REFRESH_ON]) es.addEventListener(type, handle as EventListener);
+      for (const type of ["llm.call", "agent.acting", "stage.skipped", "run.pulse", ...REFRESH_ON]) es.addEventListener(type, handle as EventListener);
     };
 
     const handle = (msg: MessageEvent<string>) => {
@@ -60,6 +77,14 @@ export function LiveProvider({ children, initialEvents = [] }: { children: React
       try {
         e = JSON.parse(msg.data) as AgentEvent;
       } catch {
+        return;
+      }
+      // Live status pulses replace the run's previous pulse and never enter the activity feed.
+      if (e.type === "run.pulse") {
+        if (!e.runId) return;
+        const runId = e.runId;
+        const pulse: LivePulse = { ...(e.data as unknown as Omit<LivePulse, "runId" | "agentRole" | "receivedAt">), runId, agentRole: e.agentRole ?? null, receivedAt: Date.now() };
+        setPulses((prev) => new Map(prev).set(runId, pulse));
         return;
       }
       setEvents((prev) => (prev.some((p) => p.id === e.id) ? prev : [e, ...prev].slice(0, 150)));
@@ -102,5 +127,5 @@ export function LiveProvider({ children, initialEvents = [] }: { children: React
     return s;
   }, [events, now]);
 
-  return <LiveContext.Provider value={{ state, events, activeRoles }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ state, events, pulses, activeRoles }}>{children}</LiveContext.Provider>;
 }

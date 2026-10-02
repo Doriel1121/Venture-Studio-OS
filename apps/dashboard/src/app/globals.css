@@ -201,11 +201,24 @@ body {
   color: var(--ink-1);
 }
 
+/*
+ * Display size (Settings → Display size). Every size in the app is in px, so the whole interface is scaled with
+ * CSS zoom. Viewport-height layouts divide by --z so they still fill the screen when zoomed.
+ * "auto": 90% on laptop-width screens, 100% on large ones.
+ */
+html { --z: 1; zoom: var(--z); }
+@media (min-width: 1024px) and (max-width: 1919px) {
+  html[data-density="auto"], html:not([data-density]) { --z: 0.9; }
+}
+html[data-density="100"] { --z: 1; }
+html[data-density="90"] { --z: 0.9; }
+html[data-density="80"] { --z: 0.8; }
+
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--z));
   transition: background-color 300ms var(--ease-out), color 300ms var(--ease-out);
 }
 
@@ -317,6 +330,15 @@ body {
   animation: shimmer 1.6s linear infinite;
   border-radius: 14px;
 }
+
+/* Live status: a slow sweep across a running mission's status line. */
+@keyframes live-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.live-sweep { animation: live-sweep 2.8s var(--ease-out) infinite; }
+[dir="rtl"] .live-sweep { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .live-sweep { animation: none; opacity: 0; } }
 
 @keyframes orbit-spin { to { transform: rotate(360deg); } }
 @keyframes dash-flow { to { stroke-dashoffset: -40; } }

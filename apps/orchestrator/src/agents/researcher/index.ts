@@ -4,7 +4,7 @@ import { mockResearch } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderResearch } from "./render.js";
 import { ResearchOutputSchema, type ResearchOutput } from "./schema.js";
-import { validateResearch } from "./validate.js";
+import { normalizeResearch, validateResearch } from "./validate.js";
 
 export const agent: AgentDefinition<ResearchOutput> = {
   role: "researcher",
@@ -118,6 +118,7 @@ export const agent: AgentDefinition<ResearchOutput> = {
     return lines.filter(Boolean).join("\n");
   },
 
+  normalize: normalizeResearch,
   validate: validateResearch,
 
   summarize: (o) => {

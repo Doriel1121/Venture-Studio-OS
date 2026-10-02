@@ -52,4 +52,29 @@ export class EventBus {
       this.log.warn({ err, event: event.type }, "failed to emit event");
     }
   }
+
+  /**
+   * Ephemeral live status ("still writing part 3 of 5, 4,100 tokens so far"): published to the live stream only,
+   * never stored, so a long model call can report progress every second without filling the activity log.
+   */
+  async pulse(event: Omit<AgentEventInput, "type"> & { data: LivePulse }): Promise<void> {
+    try {
+      const published: PublishedEvent = { ...event, type: "run.pulse", id: 0, createdAt: new Date().toISOString() };
+      await this.redis.publish(EVENTS_CHANNEL, JSON.stringify(published));
+    } catch {
+      // Live status is best-effort.
+    }
+  }
+}
+
+export interface LivePulse {
+  phase: "waiting" | "writing" | "done";
+  /** What is being produced, e.g. "Writing part 3 of 5 (apis, eventFlows)". */
+  label: string;
+  step: import("../llm/types.js").LiveStep | null;
+  model: string;
+  startedAt: string;
+  /** Characters of answer / reasoning received so far (streamed providers). */
+  answerChars: number;
+  thinkingChars: number;
 }

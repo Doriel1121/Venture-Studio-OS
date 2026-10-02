@@ -48,8 +48,8 @@ export function planSections(schema: z.ZodType, reference: unknown, budget = SEC
   return plan.length > 1 ? plan : null;
 }
 
-/** Room for reasoning models' thinking, which counts against the output limit (Cohere "high" budget). */
-const REASONING_ALLOWANCE = 8_000;
+/** Room for reasoning models' thinking, which counts against the output limit (Cohere's largest budget). */
+const REASONING_ALLOWANCE = 4_000;
 
 /**
  * Output limit for one part: twice its expected size (at least 16k) plus reasoning room, never above the role's

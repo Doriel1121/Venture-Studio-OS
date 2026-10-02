@@ -55,12 +55,12 @@ export function StageTimeline({
   liveLines: Map<string, AgentEvent>;
 }) {
   const { t, locale, dir } = useI18n();
-  const cols = Math.max(1, stages.length);
 
   return (
+    // Each card keeps a readable width (the old equal columns squeezed six stages into ~150px each and overflowed);
+    // when the stages do not fit the row scrolls sideways instead.
     <ol
-      className="relative grid gap-3 lg:gap-4 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]"
-      style={{ ["--cols" as string]: cols }}
+      className="relative grid gap-3 lg:snap-x lg:auto-cols-[minmax(232px,1fr)] lg:grid-flow-col lg:gap-4 lg:overflow-x-auto lg:px-1 lg:pb-3 lg:pt-1"
       aria-label={t("runs:timeline.label")}
     >
       {stages.map((s, i) => {
@@ -78,7 +78,7 @@ export function StageTimeline({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.06 * i, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="relative"
+            className="relative lg:snap-start"
           >
             {/* Connector to the next stage: vertical on mobile, horizontal on desktop. */}
             {next && (
@@ -146,7 +146,10 @@ export function StageTimeline({
                 </div>
 
                 <div className="mt-3.5 flex items-center gap-3">
-                <ScoreRing score={s.bestScore} threshold={threshold(s.role)} size={46} />
+                <span className="flex shrink-0 flex-col items-center gap-1" title={s.unscored ? t("runs:score.notScoredHint") : undefined}>
+                  <ScoreRing score={s.bestScore} threshold={threshold(s.role)} size={46} />
+                  {s.unscored && <span className="text-[10.5px] font-medium leading-none text-warning">{t("runs:score.notScored")}</span>}
+                </span>
                 <dl className="grid min-w-0 flex-1 gap-y-1.5 text-[11.5px]">
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-ink-4">{t("runs:timeline.attempts")}</dt>

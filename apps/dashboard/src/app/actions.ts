@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { ACCENT_COOKIE, LOCALE_COOKIE, isAccent, isLocale } from "@/i18n/config";
+import { ACCENT_COOKIE, DENSITY_COOKIE, LOCALE_COOKIE, isAccent, isDensity, isLocale } from "@/i18n/config";
 import { ApiError, orchestrator } from "@/lib/api";
 import type { AgentRole, Approval, HealingPolicy, MemoryKind, MemoryScope, ModelsOverview, PreviewCandidate, PreviewProfile, PreviewRow, PreviewSource, PreviewSources, PreviewState, RepoAccessReport, RepoRevision, RepoSetup, RevisionPolicy, Run, WorkflowGraph } from "@/lib/types";
 
@@ -32,6 +32,12 @@ export async function setAccent(accent: string) {
   revalidatePath("/", "layout");
 }
 
+export async function setDensity(density: string) {
+  if (!isDensity(density)) return;
+  (await cookies()).set(DENSITY_COOKIE, density, { path: "/", maxAge: YEAR, sameSite: "lax" });
+  revalidatePath("/", "layout");
+}
+
 export async function launchRun(
   productId: string,
   input: {
@@ -58,6 +64,37 @@ export async function cancelRun(id: string) {
 
 export async function retryRun(id: string) {
   return wrap(() => orchestrator<{ ok: true }>(`/runs/${id}/retry`, { method: "POST", json: {} }));
+}
+
+export interface DeliveryItem {
+  workItemId: string;
+  title: string;
+  branch: string;
+  state: "opened" | "missing";
+  prNumber: number | null;
+  prUrl: string | null;
+  baseBranch: string | null;
+  error?: string;
+}
+
+export async function getDelivery(runId: string) {
+  return read(() => orchestrator<{ repoUrl: string | null; items: DeliveryItem[] }>(`/runs/${runId}/delivery`));
+}
+
+export interface BuildPlan {
+  architectureId: string | null;
+  planned: Array<{ id: string; title: string }>;
+  built: string[];
+  remaining: Array<{ id: string; title: string }>;
+}
+
+export async function getBuildPlan(productId: string) {
+  return read(() => orchestrator<BuildPlan>(`/products/${productId}/build-plan`));
+}
+
+/** Opens the mission's missing pull requests (in order, stacked). */
+export async function deliverRun(runId: string) {
+  return wrap(() => orchestrator<{ items: DeliveryItem[] }>(`/runs/${runId}/deliver`, { method: "POST", json: {} }));
 }
 
 export interface IntakeMessage {

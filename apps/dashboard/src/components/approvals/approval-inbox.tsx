@@ -267,7 +267,7 @@ export function ApprovalInbox({
       ) : decided && visible.length === 0 ? (
         <EmptyState className="py-16" icon={<Inbox className="h-5 w-5" />} title={t("approvals:decided.empty")} hint={t("approvals:decided.emptyHint")} />
       ) : (
-        <div className="grid gap-5 lg:h-[calc(100dvh-17rem)] lg:min-h-[560px] lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]">
+        <div className="grid gap-5 lg:h-[calc(100dvh/var(--z)-17rem)] lg:min-h-[560px] lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]">
           {/* List */}
           <section className="panel flex min-h-0 flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">

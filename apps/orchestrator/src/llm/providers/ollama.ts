@@ -46,6 +46,7 @@ export class OllamaProvider implements LlmProvider {
         options: { num_ctx: this.numCtx, num_predict: Math.min(req.model.maxOutputTokens, this.numCtx), temperature: 0.2 },
       },
       req.signal ?? AbortSignal.timeout(45 * 60_000),
+      req.onProgress,
     );
     const text = data.message?.content ?? "";
     if (!text && data.done_reason !== "length") throw new StructuredOutputError("Ollama returned an empty response");
@@ -62,7 +63,7 @@ export class OllamaProvider implements LlmProvider {
     await this.chat({ model, messages: [{ role: "user", content: 'Reply with {"ok":true}' }], format: "json", stream: false, options: { num_predict: 16 } }, AbortSignal.timeout(120_000));
   }
 
-  private async chat(body: Record<string, unknown>, signal: AbortSignal): Promise<OllamaChatResponse> {
+  private async chat(body: Record<string, unknown>, signal: AbortSignal, onProgress?: (answerChars: number, thinkingChars: number) => void): Promise<OllamaChatResponse> {
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
@@ -75,12 +76,12 @@ export class OllamaProvider implements LlmProvider {
       throw new Error(`Ollama ${res.status}: ${data.error ?? res.statusText}${hint}`);
     }
     if (!body.stream) return (await res.json()) as OllamaChatResponse;
-    return readStream(res, new RepetitionGuard());
+    return readStream(res, new RepetitionGuard(), onProgress);
   }
 }
 
 /** Ollama streams NDJSON chunks; the last one (done: true) carries the stop reason and token counts. */
-async function readStream(res: Response, guard: RepetitionGuard): Promise<OllamaChatResponse> {
+async function readStream(res: Response, guard: RepetitionGuard, onProgress?: (answerChars: number, thinkingChars: number) => void): Promise<OllamaChatResponse> {
   const out: OllamaChatResponse = { model: "", message: { content: "" } };
   const decoder = new TextDecoder();
   let buffer = "";
@@ -97,6 +98,7 @@ async function readStream(res: Response, guard: RepetitionGuard): Promise<Ollama
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     lines.forEach(take);
+    onProgress?.(out.message!.content?.length ?? 0, 0);
     if (guard.looping(out.message!.content ?? "")) {
       // Stuck in a loop: stop generating (the gateway retries once for a compact answer).
       await (res.body as unknown as { cancel?: () => Promise<void> }).cancel?.().catch(() => undefined);

@@ -275,7 +275,7 @@ export function ArtifactViewer({ artifact, versions, recordings = null }: { arti
         <div className={cn("grid items-start gap-6", headings.length > 0 && "lg:grid-cols-[240px_minmax(0,1fr)] xl:gap-10")}>
           {headings.length > 0 && (
             <>
-              <aside className="sticky top-24 hidden max-h-[calc(100dvh-8rem)] overflow-y-auto pe-2 lg:block">
+              <aside className="sticky top-24 hidden max-h-[calc(100dvh/var(--z)-8rem)] overflow-y-auto pe-2 lg:block">
                 <div className="eyebrow mb-3 flex items-center gap-1.5">
                   <ListTree className="h-3.5 w-3.5" aria-hidden />
                   {t("runs:artifact.contents")}
@@ -294,7 +294,7 @@ export function ArtifactViewer({ artifact, versions, recordings = null }: { arti
                 <AnimatePresence initial={false}>
                   {tocOpen && (
                     <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                      <div className="max-h-[50dvh] overflow-y-auto px-4 pb-4">{Toc}</div>
+                      <div className="max-h-[calc(50dvh/var(--z))] overflow-y-auto px-4 pb-4">{Toc}</div>
                     </motion.div>
                   )}
                 </AnimatePresence>

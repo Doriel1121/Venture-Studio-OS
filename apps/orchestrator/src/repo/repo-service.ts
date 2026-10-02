@@ -79,7 +79,7 @@ export class RepoService {
     const p = await this.product(productId);
     const report = await this.verify(productId, input);
     if (report.blocked && !opts.force) throw new AppError("The repository cannot be used yet: fix the checks marked as errors, or connect anyway.", "repo_blocked", 409, report);
-    if (p.repoUrl === report.normalized) return report;
+    if (p.repoUrl === report.normalized) return this.initializeIfEmpty(productId, report);
     // A different repository: the revision history of the old one no longer applies.
     await this.db.update(products).set({ repoUrl: report.normalized, headSha: null, headBranch: null }).where(eq(products.id, productId));
     await this.trail.recordChange({
@@ -91,7 +91,23 @@ export class RepoService {
       authorizedBy: "ceo",
       rollback: p.repoUrl ? `Reconnect ${p.repoUrl}.` : "Disconnect the repository.",
     });
-    return report;
+    return this.initializeIfEmpty(productId, report);
+  }
+
+  /**
+   * An empty repository cannot be used: there is no base branch to build from or open pull requests against. The
+   * CEO is told before connecting that a first commit (README.md) will be added, so connecting one gives it that
+   * commit right away, instead of a warning that is easy to miss and a mission that fails hours later. When the
+   * commit cannot be made (mock actions, no write access), the report keeps the warning and its one-click fix.
+   */
+  private async initializeIfEmpty<R extends RepoAccessReport & { normalized: string; sharedWith: string[] }>(productId: string, report: R): Promise<R> {
+    const writable = report.checks.find((c) => c.id === "contents_write")?.status === "ok";
+    if (!report.repo?.empty || !writable || this.options.actionsMode !== "live") return report;
+    try {
+      return (await this.initialize(productId)) as R;
+    } catch {
+      return report;
+    }
   }
 
   async disconnect(productId: string): Promise<void> {

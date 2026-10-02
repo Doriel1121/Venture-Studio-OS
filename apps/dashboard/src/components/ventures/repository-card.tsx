@@ -133,12 +133,23 @@ export function RepositoryCard({ productId, productName, compact = false }: { pr
           </div>
         )}
         {r.repo?.empty && (
-          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/[0.06] p-3 text-[12.5px]">
-            <span className="min-w-0 flex-1 text-ink-2">{setup.actionsMode === "live" ? t("ventures:repo.emptyHint") : t("ventures:repo.emptyHintMock")}</span>
-            <Button variant="secondary" size="sm" disabled={busy || setup.actionsMode !== "live"} onClick={() => start(async () => { const res = await initializeRepo(productId); if (res.ok) done(t("ventures:repo.initialized")); else fail(res.error); })}>
-              <GitBranchPlus className="h-3.5 w-3.5" />
-              {t("ventures:repo.initialize")}
-            </Button>
+          // The one step that blocks building: impossible to miss, with the fix one click away.
+          <div className="mt-3 rounded-2xl border border-warning/45 bg-warning/[0.09] p-4" role="alert">
+            <div className="flex items-start gap-3">
+              <GitBranchPlus className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-medium text-ink-1">{t("ventures:repo.emptyTitle")}</div>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{setup.actionsMode === "live" ? t("ventures:repo.emptyHint") : t("ventures:repo.emptyHintMock")}</p>
+              </div>
+            </div>
+            {setup.actionsMode === "live" && (
+              <div className="mt-3 flex justify-end">
+                <Button variant="primary" size="md" disabled={busy} onClick={() => start(async () => { const res = await initializeRepo(productId); if (res.ok) done(t("ventures:repo.initialized")); else fail(res.error); })}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitBranchPlus className="h-4 w-4" />}
+                  {t("ventures:repo.initialize")}
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {setup.sharedWith.length > 0 && <p className="mt-3 text-[12px] text-warning">{t("ventures:repo.shared", { list: setup.sharedWith.join(", ") })}</p>}
@@ -197,6 +208,12 @@ export function RepositoryCard({ productId, productName, compact = false }: { pr
               <p className="font-mono text-[12px] text-ink-2" dir="ltr">{verified.fullName}</p>
               <Checklist report={verified} />
               {verified.sharedWith && verified.sharedWith.length > 0 && <p className="text-[12px] text-warning">{t("ventures:repo.shared", { list: verified.sharedWith.join(", ") })}</p>}
+              {verified.repo?.empty && (
+                <p className="flex gap-2 rounded-lg border border-accent-line bg-accent-soft p-2.5 text-[12.5px] leading-relaxed text-ink-1">
+                  <GitBranchPlus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
+                  {setup.actionsMode === "live" ? t("ventures:repo.emptyWillInit") : t("ventures:repo.emptyHintMock")}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {verified.blocked ? (
                   <Button variant="ghost" size="sm" disabled={busy || verified.checks.some((c) => (c.id === "reachable" || c.id === "token") && c.status === "error")} onClick={() => connect(true)}>

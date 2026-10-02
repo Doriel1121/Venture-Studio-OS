@@ -1,10 +1,12 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { llmUsage, type Database } from "@vsos/db";
 import { StructuredOutputError } from "../errors.js";
 import { diagnoseFailure } from "../health/diagnosis.js";
 import type { Logger } from "../logger.js";
 import type { BudgetService } from "../services/budget.js";
-import type { EventBus } from "../services/events.js";
+import type { EventBus, LivePulse } from "../services/events.js";
 import type { PriceBook } from "./pricing.js";
 import {
   emptyUsage,
@@ -23,7 +25,7 @@ const MAX_REPAIR_ATTEMPTS = 2;
 const FALLBACK_ANSWER_RESERVE = 12_000;
 
 const LENGTH_NOTE = `<length_limit>
-Your previous answer was cut off at the output limit before the JSON was complete. Write the complete JSON again, more compactly: keep every required field and every list at its minimum size, use short sentences, never repeat items or sentences, and close every bracket.
+Your previous answer was cut off before the JSON was complete (it ran out of room, or deliberated too long). Think briefly, then write the complete JSON directly, more compactly: keep every required field and every list at its minimum size, use short sentences, never repeat items or sentences, and close every bracket. If an issue in the review seems already satisfied, keep that part as it is instead of deliberating.
 </length_limit>`;
 
 export interface StructuredResult<T> {
@@ -100,17 +102,24 @@ export class ModelGateway {
 
     for (let attempt = 0; attempt <= MAX_REPAIR_ATTEMPTS; attempt++) {
       const started = Date.now();
-      const call = (m: ModelRef) =>
-        this.provider(m.provider).generateStructured({
-          model: m,
-          system: req.system,
-          user,
-          jsonSchema: this.jsonSchema(req.schema),
-          schemaName: req.schemaName,
-          zodSchema: req.schema as z.ZodType<unknown>,
-          signal: req.signal,
-          mock: req.mock,
-        });
+      const call = async (m: ModelRef) => {
+        const live = this.livePulse(req, m, attempt > 0 || shortened ? `${req.label ?? "Writing"} (retrying)` : (req.label ?? "Writing"));
+        try {
+          return await this.provider(m.provider).generateStructured({
+            model: m,
+            system: req.system,
+            user,
+            jsonSchema: this.jsonSchema(req.schema),
+            schemaName: req.schemaName,
+            zodSchema: req.schema as z.ZodType<unknown>,
+            signal: req.signal,
+            mock: req.mock,
+            onProgress: live.progress,
+          });
+        } finally {
+          live.done();
+        }
+      };
       let result;
       try {
         result = await call(model);
@@ -131,6 +140,7 @@ export class ModelGateway {
         model = next;
         result = await call(model);
       }
+      if (result.degraded) this.log.warn({ schema: req.schemaName, model: `${model.provider}:${model.model}`, reason: result.degraded }, "structured output ran without its schema");
       const cost = await this.record(model, result.model, result.usage, req.attribution, Date.now() - started);
       totalUsage = add(totalUsage, result.usage);
       totalCost += cost;
@@ -141,9 +151,13 @@ export class ModelGateway {
         if (shortened) throw new StructuredOutputError(`Output truncated twice at the ${model.maxOutputTokens}-token limit (${where})`, "truncated");
         shortened = true;
         this.log.warn(
-          { schema: req.schemaName, model: where, outputTokens: result.usage.outputTokens, tail: result.text.slice(-400) },
+          { schema: req.schemaName, model: where, outputTokens: result.usage.outputTokens, answerChars: result.text.length, thinkingChars: result.thinkingChars, promptChars: result.promptChars, tail: result.text.slice(-400) },
           "structured output truncated; retrying with a request for a shorter answer",
         );
+        // Opt-in diagnostics (local only, never stored in the database): the exact prompt, to replay a failure.
+        if (process.env.VSOS_DUMP_PROMPTS) dumpPrompt(req.schemaName, req.system, user);
+        // The retry also reasons less: long deliberation is what runs out the budget (or loops).
+        model = { ...model, effort: "low" };
         base = `${req.user}\n\n${LENGTH_NOTE}`;
         user = base;
         attempt--;
@@ -167,6 +181,30 @@ export class ModelGateway {
       user = repairPrompt(base, result.text, lastError);
     }
     throw new StructuredOutputError(`${req.schemaName}: output invalid after ${MAX_REPAIR_ATTEMPTS} repairs`, lastError);
+  }
+
+  /**
+   * Live status for one model call of a run: "waiting" at once, then "writing" with streamed progress at most once a
+   * second, and "done" at the end. Ephemeral (never stored); calls outside a run report nothing.
+   */
+  private livePulse(req: StructuredRequest<unknown>, model: ModelRef, label: string) {
+    const a = req.attribution;
+    if (!a.runId || model.provider === "mock") return { progress: undefined, done: () => undefined };
+    const startedAt = new Date().toISOString();
+    const send = (phase: LivePulse["phase"], answerChars = 0, thinkingChars = 0) =>
+      void this.events.pulse({ productId: a.productId, runId: a.runId, taskId: a.taskId, agentRole: a.agentRole, message: label, data: { phase, label, step: req.step ?? null, model: `${model.provider}:${model.model}`, startedAt, answerChars, thinkingChars } });
+    send("waiting");
+    let last = 0;
+    let latest: [number, number] = [0, 0];
+    return {
+      progress: (answerChars: number, thinkingChars: number) => {
+        latest = [answerChars, thinkingChars];
+        if (Date.now() - last < 1_000) return;
+        last = Date.now();
+        send("writing", answerChars, thinkingChars);
+      },
+      done: () => send("done", ...latest),
+    };
   }
 
   /** The fallback model for a failed call, when the failure is temporary capacity (quota / rate limit / overload). */
@@ -253,6 +291,16 @@ export class ModelGateway {
       data: { ...usage, costUsd, latencyMs, purpose: attribution.purpose },
     });
     return costUsd;
+  }
+}
+
+function dumpPrompt(schemaName: string, system: string, user: string): void {
+  try {
+    const dir = join(process.cwd(), ".debug", "prompts");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${schemaName}-${Date.now()}.json`), JSON.stringify({ system, user }), "utf8");
+  } catch {
+    // diagnostics only
   }
 }
 

@@ -36,6 +36,12 @@ export function normalizeArchitecture(o: ArchitectureOutput): ArchitectureOutput
     taken.add(next);
     rename.set(c.id, next);
   }
+  // Cost totals are sums of the line items.
+  const totals = {
+    totalMonthlyUsdLaunch: Math.round(o.costEstimate.lineItems.reduce((s, l) => s + l.monthlyUsdLaunch, 0) * 100) / 100,
+    totalMonthlyUsdAt10x: Math.round(o.costEstimate.lineItems.reduce((s, l) => s + l.monthlyUsdAt10x, 0) * 100) / 100,
+  };
+  o = { ...o, costEstimate: { ...o.costEstimate, ...totals } };
   if (!rename.size) return o;
   const remap = (key: string, v: unknown): unknown => {
     if (Array.isArray(v)) return v.map((x) => remap(key, x));

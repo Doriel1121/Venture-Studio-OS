@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, CheckCircle2, Cpu, Database, FileText, Keyboard, Languages, Palette, Radio, ServerCrash, XCircle, Zap } from "lucide-react";
+import { Check, CheckCircle2, Cpu, Database, FileText, Keyboard, Languages, Palette, Radio, ScanText, ServerCrash, XCircle, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { setAccent, setLocale } from "@/app/actions";
+import { setAccent, setDensity, setLocale } from "@/app/actions";
 import { useI18n } from "@/i18n/client";
-import { ACCENTS, LOCALES, LOCALE_META, dirOf, type Accent, type Locale } from "@/i18n/config";
+import { ACCENTS, DENSITIES, LOCALES, LOCALE_META, dirOf, type Accent, type Density, type Locale } from "@/i18n/config";
 import { createTranslator, type MessageKey } from "@/i18n/translator";
 import { AGENT_META } from "@/lib/agents";
 import type { AgentInfo, Health, ModelsOverview } from "@/lib/types";
@@ -42,7 +42,7 @@ function MiniWindow({ look }: { look: (typeof LOOK)[keyof typeof LOOK] }) {
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.05 * i, duration: 0.6, ease: [0.22, 1, 0.36, 1] as const } });
 
-export function SettingsView({ locale, accent, health, agents, models, version }: { locale: Locale; accent: Accent; health: Health | null; agents: AgentInfo[] | null; models: ModelsOverview | null; version: string }) {
+export function SettingsView({ locale, accent, density, health, agents, models, version }: { locale: Locale; accent: Accent; density: Density; health: Health | null; agents: AgentInfo[] | null; models: ModelsOverview | null; version: string }) {
   const { t } = useI18n();
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -55,6 +55,9 @@ export function SettingsView({ locale, accent, health, agents, models, version }
       </motion.div>
       <motion.div {...rise(2)}>
         <AccentPanel initial={accent} />
+      </motion.div>
+      <motion.div {...rise(2)}>
+        <DensityPanel initial={density} />
       </motion.div>
 
       <div className="grid items-start gap-6 xl:grid-cols-12">
@@ -197,6 +200,51 @@ function AccentPanel({ initial }: { initial: Accent }) {
                 </span>
               </div>
               <div className="mt-0.5 line-clamp-2 px-1 pb-1 text-[11.5px] leading-snug text-ink-3">{t(`settings:accent.desc.${a}` as MessageKey)}</div>
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/** Scales the whole interface (CSS zoom, see globals.css) so it fits laptop screens without browser zoom. */
+function DensityPanel({ initial }: { initial: Density }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [current, setCurrent] = useState<Density>(initial);
+  const [, start] = useTransition();
+
+  const choose = (d: Density) => {
+    if (d === current) return;
+    document.documentElement.dataset.density = d; // instant feedback before the cookie round-trip
+    setCurrent(d);
+    start(async () => {
+      await setDensity(d);
+      toast({ title: t("settings:density.updated"), body: t(`settings:density.${d}` as MessageKey), tone: "good" });
+    });
+  };
+
+  return (
+    <Panel eyebrow={<span className="flex items-center gap-1.5"><ScanText className="h-3.5 w-3.5" />{t("settings:density.eyebrow")}</span>} title={t("settings:density.title")}>
+      <p className="-mt-1 mb-4 text-[13px] text-ink-3">{t("settings:density.hint")}</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label={t("settings:density.title")}>
+        {DENSITIES.map((d) => {
+          const on = d === current;
+          return (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => choose(d)}
+              className={cn("rounded-2xl px-3.5 py-3 text-start transition-all duration-300", on ? "bg-accent-soft ring-2 ring-lime" : "bg-surface-2/60 ring-1 ring-line hover:ring-line-strong")}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-semibold text-ink-1">{t(`settings:density.${d}` as MessageKey)}</span>
+                {on && <Check className="h-3.5 w-3.5 text-accent" aria-hidden />}
+              </div>
+              <div className="mt-0.5 text-[11.5px] leading-snug text-ink-3">{t(`settings:density.desc.${d}` as MessageKey)}</div>
             </button>
           );
         })}

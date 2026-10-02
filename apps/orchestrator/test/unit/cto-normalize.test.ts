@@ -21,6 +21,6 @@ describe("CTO id clash", () => {
     expect(fixed.apis[0]!.id).toBe(api.id); // the API keeps its id
     expect(fixed.apis[0]!.componentId).toBe(renamed.id); // and points at the renamed component
     expect(validateArchitecture(fixed, ctx)).toEqual([]);
-    expect(normalizeArchitecture(base)).toBe(base); // nothing to fix → untouched
+    expect(normalizeArchitecture(base)).toEqual(base); // nothing to fix → same content
   });
 });

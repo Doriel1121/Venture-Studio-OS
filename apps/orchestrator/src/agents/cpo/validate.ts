@@ -23,6 +23,14 @@ function collectUrls(value: unknown, out: Set<string>, depth = 0): Set<string> {
   return out;
 }
 
+/** RICE scores are arithmetic on reach, impact, confidence and effort: computed (1 decimal), not trusted. */
+export function normalizePrd(o: PrdOutput): PrdOutput {
+  return {
+    ...o,
+    requirements: o.requirements.map((r) => ({ ...r, rice: { ...r.rice, score: Math.round(riceScore(r.rice.reach, r.rice.impact, r.rice.confidence, r.rice.effortPersonWeeks) * 10) / 10 } })),
+  };
+}
+
 export function validatePrd(o: PrdOutput, ctx: AgentContext): string[] {
   const issues: string[] = [];
   const research = readUpstream(ctx, "researcher");

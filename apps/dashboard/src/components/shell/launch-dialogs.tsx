@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronDown, GitMerge, Rocket, FolderGit2 } from "lucide-react";
+import { ChevronDown, GitBranchPlus, GitMerge, Loader2, Rocket, FolderGit2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { createVenture, launchRun } from "@/app/actions";
+import { createVenture, getRepoSetup, initializeRepo, launchRun } from "@/app/actions";
 import { useI18n } from "@/i18n/client";
 import type { MessageKey } from "@/i18n/translator";
 import { AGENT_META, GRAPH_PIPELINES } from "@/lib/agents";
@@ -29,7 +29,7 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
   const [advanced, setAdvanced] = useState(false);
   const [requireApprovals, setRequireApprovals] = useState(true);
   const [maxAttempts, setMaxAttempts] = useState(3);
-  const [maxDev, setMaxDev] = useState(3);
+  const [maxDev, setMaxDev] = useState(20); // all planned work items
   const [costCap, setCostCap] = useState(25);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +40,30 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
     }
   }, [open, productId, ventures]);
   useEffect(() => setStages([...PIPELINES[graph]]), [graph]);
+
+  // A mission that writes code needs a repository with a first commit: say so here, with the fix, not after launch.
+  const needsCode = graph !== "growth" && (stages.includes("dev") || stages.includes("devops"));
+  const hasRepo = ventures.find((v) => v.id === venture)?.repoUrl != null;
+  const [repoEmpty, setRepoEmpty] = useState<{ live: boolean } | null>(null);
+  const [initializing, startInit] = useTransition();
+  useEffect(() => {
+    setRepoEmpty(null);
+    if (!open || !venture || !needsCode || !hasRepo) return;
+    let cancelled = false;
+    void getRepoSetup(venture).then((res) => {
+      if (!cancelled && res.ok && res.data.report?.repo?.empty) setRepoEmpty({ live: res.data.actionsMode === "live" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, venture, needsCode, hasRepo]);
+  const initialize = () =>
+    startInit(async () => {
+      const res = await initializeRepo(venture);
+      if (!res.ok) return setError(res.error);
+      setRepoEmpty(null);
+      toast({ title: t("ventures:repo.initialized"), tone: "good" });
+    });
 
   const toggleStage = (r: AgentRole) => setStages((s) => (s.includes(r) ? (s.length > 1 ? s.filter((x) => x !== r) : s) : PIPELINES[graph].filter((x) => x === r || s.includes(x))));
 
@@ -74,7 +98,7 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{t("action.cancel")}</Button>
-          <Button variant="primary" onClick={submit} disabled={pending || !venture}>
+          <Button variant="primary" onClick={submit} disabled={pending || !venture || (repoEmpty?.live ?? false)}>
             <Rocket className="h-4 w-4 rtl:-scale-x-100" />
             {pending ? t("runs:launch.submitting") : t("runs:launch.submit")}
           </Button>
@@ -148,6 +172,26 @@ export function LaunchDialog({ open, onClose, productId }: { open: boolean; onCl
                 </a>
               </span>
             </p>
+          )}
+
+          {needsCode && repoEmpty && (
+            <div className="rounded-xl border border-warning/45 bg-warning/[0.09] p-3.5" role="alert">
+              <div className="flex items-start gap-2.5">
+                <FolderGit2 className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-medium text-ink-1">{t("ventures:repo.emptyTitle")}</div>
+                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-2">{repoEmpty.live ? t("ventures:repo.emptyHint") : t("ventures:repo.emptyHintMock")}</p>
+                </div>
+              </div>
+              {repoEmpty.live && (
+                <div className="mt-2.5 flex justify-end">
+                  <Button variant="primary" size="sm" onClick={initialize} disabled={initializing}>
+                    {initializing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitBranchPlus className="h-3.5 w-3.5" />}
+                    {t("ventures:repo.initialize")}
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
 
           <Field label={t("runs:launch.goal")}>

@@ -2,7 +2,7 @@ import { blueprintTaskLine } from "../blueprint.js";
 import type { AgentContext, AgentDefinition, InsightCandidate } from "../types.js";
 import { CampaignSchema, type Campaign } from "./schema.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
-import { validateCampaign } from "./validate.js";
+import { normalizeCampaign, validateCampaign } from "./validate.js";
 import { renderCampaign } from "./render.js";
 import { mockCampaign } from "./mock.js";
 
@@ -189,6 +189,7 @@ export const agent: AgentDefinition<Campaign> = {
     `${ctx.product.name} growth marketing campaign: organic-first strategy, channel results, community rules and moderation incidents, ` +
     `CAC, messaging that worked, ${(ctx.product.profile.gtm?.communities ?? []).join(" ")}`,
   taskBrief,
+  normalize: normalizeCampaign,
   validate: validateCampaign,
   summarize: (o) => ({
     title: o.campaignName,

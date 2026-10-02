@@ -20,7 +20,10 @@ import { HealPolicySchema, healPolicy } from "../heal/dispatch.js";
 import { syncVenture } from "../repo/watcher.js";
 
 const lastRepoSync = new Map<string, number>();
-import { AGENTS } from "../agents/registry.js";
+import { AGENTS, resolvePipeline } from "../agents/registry.js";
+import { CreateRunSchema } from "../services/run-service.js";
+import { deliverRun, deliveryStatus } from "../repo/deliver.js";
+import { buildPlan } from "../services/work-queue.js";
 import type { Container } from "../container.js";
 import { AppError, NotFoundError } from "../errors.js";
 import { monthStart } from "../services/budget.js";
@@ -114,6 +117,33 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   });
 
   // ─── System ────────────────────────────────────────────────────────────────
+  /**
+   * A build mission whose Dev stage will open real pull requests needs a repository with a base branch. An empty
+   * repository fails hours later (sandbox clone, PR creation); refuse at launch with the one-click fix instead.
+   */
+  async function assertRepoReadyForBuild(productId: string, body: unknown): Promise<void> {
+    if (c.config.ACTIONS_MODE !== "live") return;
+    const input = CreateRunSchema.safeParse(body);
+    if (!input.success) return; // the run service reports the validation error
+    let pipeline: string[];
+    try {
+      pipeline = resolvePipeline(input.data.graph, input.data.stages);
+    } catch {
+      return;
+    }
+    if (!pipeline.includes("dev")) return;
+    const [p] = await c.db.select({ repoUrl: products.repoUrl }).from(products).where(eq(products.id, productId));
+    if (!p?.repoUrl) return;
+    const report = await c.repos.verify(productId, p.repoUrl).catch(() => null);
+    if (report?.checks.some((check) => check.id === "not_empty" && check.status !== "ok")) {
+      throw new AppError(
+        "The repository has no commits yet, so the Dev agent cannot open pull requests (they need a base branch). Initialize it first: Pipeline tab → Repository → Initialize repository, then launch again.",
+        "repo_empty",
+        409,
+      );
+    }
+  }
+
   app.get("/health", async (_req, reply) => {
     const [pgOk, redisOk] = await Promise.all([
       c.pool.query("SELECT extversion FROM pg_extension WHERE extname = 'vector'").then((r) => r.rows[0]?.extversion as string | undefined, () => undefined),
@@ -323,6 +353,7 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
   // ─── Runs ──────────────────────────────────────────────────────────────────
   app.post("/products/:id/runs", async (req, reply) => {
     const { id } = Id.parse(req.params);
+    await assertRepoReadyForBuild(id, req.body);
     const run = await c.runs.create(id, req.body as never);
     return reply.code(202).send(run);
   });
@@ -357,6 +388,17 @@ export async function buildServer(c: Container): Promise<FastifyInstance> {
     await c.runs.cancel(Id.parse(req.params).id);
     return { ok: true };
   });
+
+  /** The venture's build plan: work items of its latest architecture, built and still to build. */
+  app.get("/products/:id/build-plan", async (req) => {
+    const plan = await buildPlan(c.db, Id.parse(req.params).id);
+    return { architectureId: plan.architectureId, planned: plan.planned.map((w) => ({ id: w.id, title: w.title })), built: plan.built, remaining: plan.remaining.map((w) => ({ id: w.id, title: w.title })) };
+  });
+
+  /** Code delivery: where each approved change set of the mission stands (pull request opened or not). */
+  app.get("/runs/:id/delivery", async (req) => deliveryStatus(c, Id.parse(req.params).id));
+  /** Opens the missing pull requests, in order and stacked (the CEO confirmed the list in the dashboard). */
+  app.post("/runs/:id/deliver", async (req) => deliverRun(c, Id.parse(req.params).id));
 
   app.post("/runs/:id/retry", async (req, reply) => {
     await c.runs.retry(Id.parse(req.params).id);

@@ -6,7 +6,7 @@ import { devMock } from "./mock.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { renderDev } from "./render.js";
 import { DevOutputSchema, type DevOutput } from "./schema.js";
-import { validateDev } from "./validate.js";
+import { normalizeDev, validateDev } from "./validate.js";
 
 function taskBrief(ctx: AgentContext): string {
   const wi = ctx.workItem;
@@ -200,6 +200,7 @@ export const agent: AgentDefinition<DevOutput> = {
     return parts.filter(Boolean).join(" | ");
   },
   taskBrief,
+  normalize: normalizeDev,
   validate: validateDev,
   summarize,
   render: renderDev,

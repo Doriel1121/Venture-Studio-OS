@@ -5,6 +5,7 @@ import { NotFoundError } from "../errors.js";
 import type { BudgetService } from "../services/budget.js";
 import type { WorkflowStore } from "../services/workflow-store.js";
 import { renderCodebase } from "../repo/github-snapshot.js";
+import { renderEarlierWork } from "./dev/stack.js";
 import type { AgentContext, AnyAgentDefinition, ProductSnapshot, UpstreamArtifact } from "./types.js";
 
 const cents = (v: number | null) => (v === null ? null : v / 100);
@@ -138,6 +139,10 @@ ${json(ctx.blueprint)}`,
     );
   }
   if (ctx.workItem) add("work_item", json(ctx.workItem));
+  if (def.role === "dev" && ctx.workItem) {
+    const earlier = renderEarlierWork(ctx, ctx.workItem.id);
+    if (earlier) add("earlier_work_items", earlier);
+  }
   if (ctx.codebase) add("codebase", renderCodebase(ctx.codebase));
 
   if (ctx.research) {

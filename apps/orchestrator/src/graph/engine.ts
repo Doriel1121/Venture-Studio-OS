@@ -2,6 +2,7 @@ import { Command } from "@langchain/langgraph";
 import type pg from "pg";
 import type { AgentRole, ProductBlueprint } from "@vsos/shared";
 import type { RunOptions } from "../agents/types.js";
+import type { DevWorkItem } from "../agents/common.js";
 import { AppError, BudgetExceededError, RunCancelledError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { EventBus } from "../services/events.js";
@@ -18,6 +19,8 @@ export interface RunInput {
   revision?: RunRevision | null;
   /** Incident this run heals (heal runs only). The Incident Responder reads it. */
   incident?: { id: string } | null;
+  /** Work items queued at creation for missions that start at the Dev stage (the remaining items of the plan). */
+  devQueue?: DevWorkItem[];
 }
 
 export interface RunRevision {
@@ -63,6 +66,7 @@ export class WorkflowEngine {
       options: input.options,
       pipeline: input.pipeline,
       blueprint: input.blueprint ?? null,
+      ...(input.devQueue?.length ? { devQueue: input.devQueue, devIndex: 0 } : {}),
     });
   }
 

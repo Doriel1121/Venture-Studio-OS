@@ -41,6 +41,18 @@ export interface StructuredRequest<T> {
   /** Deterministic output used by the mock provider (tests and offline mode). */
   mock: () => T;
   signal?: AbortSignal;
+  /** Shown in the run's live status while this call runs, e.g. "Writing part 2 of 4 (components)". */
+  label?: string;
+  /** The same, structured for translation in the dashboard. */
+  step?: LiveStep;
+}
+
+export interface LiveStep {
+  kind: "draft" | "part" | "revision" | "review";
+  part?: number;
+  parts?: number;
+  fields?: string[];
+  issues?: number;
 }
 
 export interface ProviderStructuredResult {
@@ -51,6 +63,11 @@ export interface ProviderStructuredResult {
   stopReason: string | null;
   /** The answer hit the output limit (the gateway retries once asking for a shorter answer). */
   truncated?: boolean;
+  /** The call ran in a weaker mode than requested (e.g. the provider rejected the JSON schema): logged by the gateway. */
+  degraded?: string;
+  /** Diagnostics for cut-off answers: characters of reasoning received, and of the prompt sent. */
+  thinkingChars?: number;
+  promptChars?: number;
 }
 
 export interface WebResearchRequest {
@@ -94,6 +111,8 @@ export interface LlmProvider {
     zodSchema: z.ZodType<unknown>;
     signal?: AbortSignal;
     mock?: () => unknown;
+    /** Streamed providers report progress (characters of answer / reasoning so far). */
+    onProgress?: (answerChars: number, thinkingChars: number) => void;
   }): Promise<ProviderStructuredResult>;
   webResearch?(req: WebResearchRequest): Promise<ProviderWebResearchResult>;
   /**
