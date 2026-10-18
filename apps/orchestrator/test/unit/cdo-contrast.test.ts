@@ -25,3 +25,25 @@ describe("CDO contrast", () => {
     expect(out.designTokens.colors.find((c) => c.id === "bg")).toMatchObject({ contrastRatioLight: null });
   });
 });
+
+describe("CDO sitemap and story links", () => {
+  it("points a dangling sitemap node at the screen with the same route, adds a node for a missing screen, and copies that screen's stories onto the flow that visits it", () => {
+    const spec = {
+      designTokens: { colors: [] },
+      screens: [
+        { id: "scr-home", name: "Home", route: "/", storyIds: [] },
+        { id: "scr-detail", name: "Detail", route: "/:id", storyIds: ["us-detail"] },
+      ],
+      informationArchitecture: {
+        sitemap: [{ id: "nav-app", label: "App", route: "/", screenId: "scr-missing", parentId: null, inPrimaryNav: true, navOrder: 0, icon: null, description: "App" }],
+      },
+      userFlows: [{ id: "flow-detail", storyIds: [], entryPoints: ["email"], steps: [{ id: "step-open", screenId: "scr-detail" }] }],
+    } as unknown as DesignSpec;
+    const out = normalizeDesignSpec(spec);
+    expect(out.informationArchitecture.sitemap.map((n) => ({ id: n.id, route: n.route, screenId: n.screenId }))).toEqual([
+      { id: "nav-app", route: "/", screenId: "scr-home" },
+      { id: "nav-detail", route: "/:id", screenId: "scr-detail" },
+    ]);
+    expect(out.userFlows[0]?.storyIds).toEqual(["us-detail"]);
+  });
+});

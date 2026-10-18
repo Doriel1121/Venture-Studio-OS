@@ -51,6 +51,7 @@ function taskBrief(ctx: AgentContext): string {
   lines.push(
     "Hard constraints from <product> (e.g. latency budgets, no client-side flicker, GDPR/CCPA) apply to this code; state how you meet them in performanceConsiderations and securityConsiderations.",
     "Deliver COMPLETE file contents for every created/modified file and every test — no placeholders, no elisions. Include the verification commands, migration + rollback (if schema changes), env vars (secrets without defaults), rollout plan, follow-ups and a Conventional Commits pull request.",
+    "Assertions are expect/assert, a k6 check(), or a k6 thresholds block. Name each test case with the exact it()/test() title or check() label in that file.",
   );
   if (ctx.run.options.instructions) lines.push(`CEO instructions for this run (binding): ${ctx.run.options.instructions}`);
   const revisionLine = revisionBriefLine(ctx, "dev");
@@ -140,7 +141,7 @@ export const agent: AgentDefinition<DevOutput> = {
       {
         id: "test_quality",
         description:
-          "Tests are complete, runnable and meaningful: right level of the pyramid (unit for pure logic, integration against a real engine for data access), happy path plus boundaries, negative, tenant-isolation, idempotency and concurrency cases where relevant; deterministic and isolated; assertions would fail on a regression of each criterion. Case names match the test titles.",
+          "Tests are complete, runnable and meaningful: right level of the pyramid (unit for pure logic, integration against a real engine for data access), happy path plus boundaries, negative, tenant-isolation, idempotency and concurrency cases where relevant; deterministic and isolated; assertions would fail on a regression of each criterion. Case names match the test titles. Test files live in tests[] (k6 check() and thresholds count as assertions) and that is the copy that gets written.",
         weight: 2.5,
         blocking: true,
       },
@@ -154,7 +155,7 @@ export const agent: AgentDefinition<DevOutput> = {
       {
         id: "completeness",
         description:
-          "Every created/modified file has its entire final content with no placeholders, elisions or pseudo-code; referenced migrations, rollback files, configs and helper modules are all included; commands, env vars, rollout and follow-ups are filled in.",
+          "Every created/modified file has its entire final content with no placeholders, elisions or pseudo-code; referenced migrations, rollback files, configs and helper modules are all included; commands, env vars, rollout and follow-ups are filled in. Production files are files[]; test files are tests[]. A test present in tests[] is not missing.",
         weight: 1.5,
         blocking: false,
       },

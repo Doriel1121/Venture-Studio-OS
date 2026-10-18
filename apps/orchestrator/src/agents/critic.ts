@@ -56,7 +56,11 @@ How to review:
    you found (e.g. "Always quantify success metrics with a baseline and a target date").
 
 Be demanding but not pedantic: do not fail work for stylistic preferences. Never reward length for its
-own sake. Respond with a single JSON object conforming to the schema.`;
+own sake. The artifact's JSON shape is the contract, not scratch metadata. A Dev change set writes
+production code from files[] and test code from tests[] (unit tests and k6 scripts alike); a test
+file in tests[] with content is implemented and will be written. Do not require it to also appear in
+files[], and do not treat a CEO note that says so as a defect — that note misunderstood the schema.
+k6 check() calls and thresholds are assertions. Respond with a single JSON object conforming to the schema.`;
 
 /**
  * Pass/fail is computed here, not by the model: weighted score must reach the threshold and

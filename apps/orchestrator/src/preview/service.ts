@@ -16,6 +16,22 @@ import { parseGithubRepo } from "../repo/github-snapshot.js";
 import { repoRoot } from "../services/assets.js";
 import type { EventBus } from "../services/events.js";
 import { detectPreviewCandidates } from "./detect.js";
+import {
+  HOST_RUNTIME,
+  appLogFile,
+  createThrowawayDatabase,
+  dropThrowawayDatabase,
+  hostProcessEnv,
+  hostStartCommand,
+  isHostPreview,
+  pidAlive,
+  pidFile,
+  previewDbName,
+  readHostPid,
+  runHostCommand,
+  startHostApp,
+  stopHostApp,
+} from "./host.js";
 import { PreviewProfileSchema, profileIssues, type PreviewProfile } from "./profile.js";
 
 export type PreviewRow = typeof previews.$inferSelect;
@@ -59,10 +75,11 @@ async function canListen(port: number): Promise<boolean> {
  * Local playground: builds a venture's app from a branch, a pull request or a change set and serves it on
  * 127.0.0.1 so the CEO can try it before anything ships.
  *
- * Guardrails: reachable only from this machine (published on 127.0.0.1), hardened containers (no capabilities,
- * no privilege escalation, non-root, CPU/memory/process limits), test environment values only, a throwaway database,
+ * Guardrails: reachable only from this machine (127.0.0.1), test environment values only, a throwaway database,
  * a time limit, a cap on concurrent previews, the kill switch stops everything, and running agent code the CEO has not
- * approved requires an explicit acknowledgement. The GitHub token is used only to clone and never enters a container.
+ * approved requires an explicit acknowledgement. Docker is used when it is running (hardened container, no capabilities).
+ * Without Docker the same steps run on this machine and the throwaway database is created in local Postgres.
+ * The GitHub token is used only to clone and never enters the app process.
  */
 export class PreviewService {
   private timer: NodeJS.Timeout | undefined;
@@ -185,7 +202,7 @@ export class PreviewService {
     if (issues.length) throw new AppError(issues.join(" "), "validation_error", 400, { issues });
     const ks = await this.killSwitch.state();
     if (ks.engaged) throw new AppError(`The kill switch is engaged${ks.reason ? `: ${ks.reason}` : ""}. Previews are stopped until it is released.`, "kill_switch", 409);
-    if (!(await dockerAvailable())) throw new AppError("Docker is not running. Start Docker Desktop, then try again.", "docker_unavailable", 409);
+    const docker = await dockerAvailable();
 
     const active = await this.db.select({ id: previews.id, productId: previews.productId, hostPort: previews.hostPort }).from(previews).where(inArray(previews.status, [...ACTIVE]));
     if (active.length >= this.options.maxActive) throw new AppError(`${active.length} previews are already running (limit ${this.options.maxActive}). Stop one first.`, "preview_limit", 409);
@@ -236,8 +253,8 @@ export class PreviewService {
         phase: "clone",
         hostPort,
         containerName: `vsos-pv-${short}`,
-        networkName: `vsos-pv-${short}`,
-        dbContainer: profile.database === "postgres" ? `vsos-pv-${short}-db` : null,
+        networkName: docker ? `vsos-pv-${short}` : HOST_RUNTIME,
+        dbContainer: profile.database === "postgres" ? (docker ? `vsos-pv-${short}-db` : previewDbName(id)) : null,
         logPath,
         profile: profile as unknown as Record<string, unknown>,
         unapproved,
@@ -339,6 +356,10 @@ export class PreviewService {
     if (process.platform !== "win32") await run("chmod", ["-R", "a+rwX", workspace], 5 * 60_000);
     await this.db.update(previews).set({ commitSha: /^[0-9a-f]{40}$/.test(sha) ? sha : null }).where(eq(previews.id, row.id));
     await this.assertStillStarting(row.id);
+    if (isHostPreview(row.networkName)) {
+      await this.buildOnHost(row, workspace, profile);
+      return;
+    }
 
     // 2. Images, network and the throwaway database.
     await ensureImage(profile.image);
@@ -402,6 +423,69 @@ export class PreviewService {
     throw new Error(`The app did not answer on port ${profile.port} within ${T.health / 60_000} minutes. Check that it listens on 0.0.0.0 and the configured port.`);
   }
 
+  /** No Docker: install and run on this machine, bound to 127.0.0.1. Postgres, when needed, is a throwaway database on the local server. */
+  private async buildOnHost(row: PreviewRow, workspace: string, profile: PreviewProfile): Promise<void> {
+    const cwd = (dir: string) => join(workspace, ...(dir === "." ? [] : dir.split("/")));
+    const env: Record<string, string> = { ...profile.env };
+    if (profile.database === "postgres") {
+      const adminUrl = process.env.DATABASE_URL;
+      if (!adminUrl) throw new Error("This app needs Postgres, and no local database is configured (DATABASE_URL).");
+      if (!row.dbContainer) throw new Error("This preview has no throwaway database name.");
+      await this.phase(row.id, "database", row.logPath, `local Postgres database ${row.dbContainer}`);
+      env.DATABASE_URL = await createThrowawayDatabase(adminUrl, row.dbContainer);
+      await appendFile(row.logPath, `Created ${row.dbContainer}. It is dropped when the preview stops.\n`, "utf8").catch(() => undefined);
+    }
+    await this.assertStillStarting(row.id);
+
+    const baseEnv = (): NodeJS.ProcessEnv => hostProcessEnv(env);
+    const runStep = async (command: string, dir: string, timeoutMs: number, label: string) => {
+      const result = await runHostCommand(command, { cwd: cwd(dir), env: { ...baseEnv(), CI: "true" }, timeoutMs, pidPath: pidFile(row.logPath, row.id) });
+      await appendFile(row.logPath, result.out, "utf8").catch(() => undefined);
+      if (result.timedOut) throw new Error(`${label} timed out after ${Math.round(timeoutMs / 60_000)} min`);
+      if (result.code !== 0) throw new Error(`${label} failed (exit ${result.code}). See the build log.`);
+    };
+
+    await this.phase(row.id, "install", row.logPath, profile.installCommand ?? "auto");
+    const install = profile.installCommand ?? (await this.detectInstall(workspace, profile.installDirectory));
+    await runStep(install, profile.installDirectory, T.install, "Installing dependencies");
+    await this.assertStillStarting(row.id);
+    for (const command of [...profile.setupCommands, ...(profile.seedCommand ? [profile.seedCommand] : [])]) {
+      await this.phase(row.id, "setup", row.logPath, command);
+      await runStep(command, profile.workingDirectory, T.step, command);
+      await this.assertStillStarting(row.id);
+    }
+
+    await this.phase(row.id, "start", row.logPath, profile.startCommand);
+    const port = row.hostPort;
+    if (!port) throw new Error("No port was reserved for this preview.");
+    const start = hostStartCommand(profile.startCommand, port);
+    await startHostApp(start, {
+      cwd: cwd(profile.workingDirectory),
+      env: { ...baseEnv(), PORT: String(port), HOST: "127.0.0.1", HOSTNAME: "127.0.0.1", NODE_ENV: "development" },
+      logPath: row.logPath,
+      id: row.id,
+    });
+
+    await this.phase(row.id, "health", row.logPath, `waiting for http://127.0.0.1:${port}${profile.healthPath}`);
+    const deadline = Date.now() + T.health;
+    const fetchImpl = this.options.fetchImpl ?? fetch;
+    while (Date.now() < deadline) {
+      await this.assertStillStarting(row.id);
+      const pid = await readHostPid(row.logPath, row.id);
+      if (!pid || !pidAlive(pid)) throw new Error("The app exited while starting. See the app log.");
+      const res = await fetchImpl(`http://127.0.0.1:${port}${profile.healthPath}`, { redirect: "manual", signal: AbortSignal.timeout(5_000) }).catch(() => null);
+      if (res) {
+        const url = `http://127.0.0.1:${port}`;
+        await this.db.update(previews).set({ status: "ready", phase: "ready", url, readyAt: new Date() }).where(eq(previews.id, row.id));
+        await appendFile(row.logPath, `\n── ready: ${url} (HTTP ${res.status}) ──\n`, "utf8").catch(() => undefined);
+        await this.events.emit({ productId: row.productId, type: "preview.ready", message: `Preview ready: ${row.sourceLabel} at ${url}${res.status >= 500 ? ` (the app answered ${res.status})` : ""}`, data: { previewId: row.id, url } });
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 3_000));
+    }
+    throw new Error(`The app did not answer on port ${port} within ${T.health / 60_000} minutes. Check that the start command listens on 127.0.0.1 and that port.`);
+  }
+
   private async detectInstall(workspace: string, dir: string): Promise<string> {
     const base = join(workspace, ...(dir === "." ? [] : dir.split("/")));
     const exists = (f: string) => readFile(join(base, f)).then(() => true, () => false);
@@ -424,14 +508,23 @@ export class PreviewService {
     await this.db.update(previews).set({ status: "failed", error: message.slice(0, 1_000), stoppedAt: new Date() }).where(eq(previews.id, id));
     await appendFile(row.logPath, `\n── failed: ${message} ──\n`, "utf8").catch(() => undefined);
     if (row.phase === "start" || row.phase === "health") {
-      const tail = await run("docker", ["logs", "--tail", "80", row.containerName], 15_000);
-      await appendFile(row.logPath, `\n── app log (last lines) ──\n${tail.out}`, "utf8").catch(() => undefined);
+      const tail = isHostPreview(row.networkName)
+        ? await readFile(appLogFile(row.logPath, row.id), "utf8").catch(() => "")
+        : (await run("docker", ["logs", "--tail", "80", row.containerName], 15_000)).out;
+      await appendFile(row.logPath, `\n── app log (last lines) ──\n${tail.split("\n").slice(-80).join("\n")}`, "utf8").catch(() => undefined);
     }
     await this.cleanup(row);
     await this.events.emit({ productId: row.productId, type: "preview.failed", message: `Preview failed (${row.phase}): ${message.slice(0, 200)}`, data: { previewId: id, phase: row.phase } });
   }
 
-  private async cleanup(row: Pick<PreviewRow, "containerName" | "dbContainer" | "networkName" | "workspace">) {
+  private async cleanup(row: Pick<PreviewRow, "id" | "containerName" | "dbContainer" | "networkName" | "workspace" | "logPath">) {
+    if (isHostPreview(row.networkName)) {
+      await stopHostApp(row.logPath, row.id);
+      const adminUrl = process.env.DATABASE_URL;
+      if (adminUrl && row.dbContainer) await dropThrowawayDatabase(adminUrl, row.dbContainer).catch(() => undefined);
+      if (row.workspace) await rm(row.workspace, { recursive: true, force: true }).catch(() => undefined);
+      return;
+    }
     // Includes a build step (install / setup) that may still be running when the preview is stopped.
     await run("docker", ["rm", "-f", row.containerName, `${row.containerName}-step`, ...(row.dbContainer ? [row.dbContainer] : [])], 60_000);
     await run("docker", ["network", "rm", row.networkName], 30_000);
@@ -461,7 +554,11 @@ export class PreviewService {
     const row = await this.get(id);
     const token = await this.token(row.productId);
     const build = await readFile(row.logPath, "utf8").catch(() => "");
-    const app = row.status === "ready" ? (await run("docker", ["logs", "--tail", String(Math.min(1_000, tail)), row.containerName], 15_000)).out : "";
+    const app = row.status !== "ready"
+      ? ""
+      : isHostPreview(row.networkName)
+        ? await readFile(appLogFile(row.logPath, row.id), "utf8").catch(() => "")
+        : (await run("docker", ["logs", "--tail", String(Math.min(1_000, tail)), row.containerName], 15_000)).out;
     const lines = (t: string) => t.split("\n").slice(-tail).join("\n");
     return { build: this.scrub(lines(build), token), app: this.scrub(app, token) };
   }
@@ -477,10 +574,14 @@ export class PreviewService {
       if (ks.engaged) await this.stop(row.id, "stopped", "kill switch engaged");
       else if (row.expiresAt.getTime() < Date.now()) await this.stop(row.id, "expired", "time limit reached");
       else if (row.status === "ready") {
-        const running = (await run("docker", ["inspect", "-f", "{{.State.Running}}", row.containerName], 10_000)).out.trim() === "true";
+        const running = isHostPreview(row.networkName)
+          ? pidAlive((await readHostPid(row.logPath, row.id)) ?? 0)
+          : (await run("docker", ["inspect", "-f", "{{.State.Running}}", row.containerName], 10_000)).out.trim() === "true";
         if (!running) {
-          const tail = await run("docker", ["logs", "--tail", "80", row.containerName], 15_000);
-          await appendFile(row.logPath, `\n── the app stopped on its own ──\n${tail.out}`, "utf8").catch(() => undefined);
+          const tail = isHostPreview(row.networkName)
+            ? await readFile(appLogFile(row.logPath, row.id), "utf8").catch(() => "")
+            : (await run("docker", ["logs", "--tail", "80", row.containerName], 15_000)).out;
+          await appendFile(row.logPath, `\n── the app stopped on its own ──\n${tail.split("\n").slice(-80).join("\n")}`, "utf8").catch(() => undefined);
           await this.db.update(previews).set({ status: "failed", error: "The app stopped on its own. See the log.", stoppedAt: new Date() }).where(eq(previews.id, row.id));
           await this.cleanup(row);
           await this.events.emit({ productId: row.productId, type: "preview.failed", message: `Preview stopped unexpectedly: ${row.sourceLabel}`, data: { previewId: row.id } });
@@ -491,8 +592,8 @@ export class PreviewService {
 
   /** After a restart: builds in progress were lost; running apps survive; leftover containers are removed. */
   async reconcile(): Promise<void> {
-    if (!(await dockerAvailable())) return;
     const rows = await this.db.select().from(previews).where(inArray(previews.status, [...ACTIVE]));
+    const docker = await dockerAvailable();
     for (const row of rows) {
       if (row.status === "starting") {
         await this.db.update(previews).set({ status: "failed", error: "The orchestrator restarted while this preview was being built. Start it again.", stoppedAt: new Date() }).where(eq(previews.id, row.id));
@@ -500,15 +601,17 @@ export class PreviewService {
       }
     }
     const keep = new Set(rows.filter((r) => r.status === "ready").map((r) => r.id));
-    const listed = await run("docker", ["ps", "-a", "--filter", "label=vsos.preview", "--format", '{{.Names}} {{.Label "vsos.preview"}}'], 20_000);
-    for (const line of listed.out.split("\n").map((l) => l.trim()).filter(Boolean)) {
-      const [name, pid] = line.split(" ");
-      if (name && pid && !keep.has(pid)) await run("docker", ["rm", "-f", name], 30_000);
-    }
-    const nets = await run("docker", ["network", "ls", "--filter", "label=vsos.preview", "--format", '{{.Name}} {{.Label "vsos.preview"}}'], 20_000);
-    for (const line of nets.out.split("\n").map((l) => l.trim()).filter(Boolean)) {
-      const [name, pid] = line.split(" ");
-      if (name && pid && !keep.has(pid)) await run("docker", ["network", "rm", name], 30_000);
+    if (docker) {
+      const listed = await run("docker", ["ps", "-a", "--filter", "label=vsos.preview", "--format", '{{.Names}} {{.Label "vsos.preview"}}'], 20_000);
+      for (const line of listed.out.split("\n").map((l) => l.trim()).filter(Boolean)) {
+        const [name, pid] = line.split(" ");
+        if (name && pid && !keep.has(pid)) await run("docker", ["rm", "-f", name], 30_000);
+      }
+      const nets = await run("docker", ["network", "ls", "--filter", "label=vsos.preview", "--format", '{{.Name}} {{.Label "vsos.preview"}}'], 20_000);
+      for (const line of nets.out.split("\n").map((l) => l.trim()).filter(Boolean)) {
+        const [name, pid] = line.split(" ");
+        if (name && pid && !keep.has(pid)) await run("docker", ["network", "rm", name], 30_000);
+      }
     }
     await this.sweep();
   }

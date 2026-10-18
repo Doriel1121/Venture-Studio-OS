@@ -12,7 +12,7 @@ import { normalizePrd, validatePrd } from "../../src/agents/cpo/validate.js";
 import type { Campaign } from "../../src/agents/cmo/schema.js";
 import { normalizeCampaign, validateCampaign } from "../../src/agents/cmo/validate.js";
 import type { DevOutput } from "../../src/agents/dev/schema.js";
-import { normalizeDev } from "../../src/agents/dev/validate.js";
+import { normalizeDev, validateDev } from "../../src/agents/dev/validate.js";
 import type { ArchitectureOutput } from "../../src/agents/cto/schema.js";
 import { normalizeArchitecture, validateArchitecture } from "../../src/agents/cto/validate.js";
 
@@ -57,6 +57,53 @@ describe("targeted revision", () => {
     await new AgentExecutor(gateway as never, models as never, { webResearchEnabled: false, maxSearches: 0 }).act(stillFailing, ctx, attribution);
     expect(calls[0]).toContain("req-redirect");
     expect(calls[0]).not.toContain("DATABASE_URL");
+  });
+
+  it("does not rewrite a draft that already passes when the CEO note only repeats the old check", async () => {
+    const calls: string[] = [];
+    const gateway = { generate: async (req: { user: string }) => (calls.push(req.user), { data: { revisedFields: ["summary"], summary: "rewritten" }, usage: {}, costUsd: 0.05, model: "m", repairs: 0 }) };
+    const passing = { ...def, validate: () => [] } as AnyAgentDefinition;
+    const issue = "nonUiRequirementIds references unknown ids: nfr-pg-storage";
+    const ctx = {
+      ...sampleContext(),
+      ceoFeedback: [
+        "Fix every blocking issue the review found:\n- Sitemap screenId references unknown ids: scr-app",
+        `Fix every blocking issue the review found:\n- ${issue}`,
+      ],
+      previousAttempt: { output: previous, verdict: verdict([issue]) },
+    };
+    const out = await new AgentExecutor(gateway as never, models as never, { webResearchEnabled: false, maxSearches: 0 }).act(passing, ctx, attribution);
+    expect(calls).toHaveLength(0);
+    expect(out).toMatchObject({ output: previous, costUsd: 0 });
+
+    const withNewAsk = { ...ctx, ceoFeedback: ["Make the primary button larger"] };
+    await new AgentExecutor(gateway as never, models as never, { webResearchEnabled: false, maxSearches: 0 }).act(passing, withNewAsk, attribution);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("Make the primary button larger");
+  });
+
+  it("does not rewrite a Dev draft when the critic only objects that tests are not also in files", async () => {
+    const calls: string[] = [];
+    const gateway = { generate: async () => (calls.push("called"), { data: {}, usage: {}, costUsd: 1, model: "m", repairs: 0 }) };
+    const output = AGENTS.dev!.mock(sampleContext());
+    const passing = { ...AGENTS.dev!, validate: () => [] } as AnyAgentDefinition;
+    const critic = {
+      ...verdict([]),
+      source: "critic" as const,
+      blockingIssues: ["The 'files' array is missing 'tests/load/k6-script.js'.", "Metadata descriptions in 'tests' do not constitute a file creation; they must be added to the files array."],
+      requiredChanges: ["Move the contents of the tests metadata into the files array."],
+    };
+    const ctx = {
+      ...sampleContext(),
+      ceoFeedback: [
+        "Fix every blocking issue the review found:\n- test 'tests/load/k6-script.js' contains no assertions",
+        "Fix every blocking issue the review found:\n- The file 'tests/load/load-test.test.ts' is defined in the test metadata but is not included in the 'files' array to be created.",
+      ],
+      previousAttempt: { output, verdict: critic },
+    };
+    const out = await new AgentExecutor(gateway as never, models as never, { webResearchEnabled: false, maxSearches: 0 }).act(passing, ctx, attribution);
+    expect(calls).toHaveLength(0);
+    expect(out).toMatchObject({ costUsd: 0, revisedFields: [] });
   });
 
   it("writes a fresh draft when the correction changes nothing", async () => {
@@ -119,5 +166,57 @@ describe("derived values are computed, not trusted", () => {
     expect(out.files.some((f) => f.path === ".env.local")).toBe(false); // never committed
     expect(out.files.some((f) => f.path === ".env.example")).toBe(true);
     expect(out.commands.map((c) => c.command)).toEqual(["npx tsc --noEmit", "npm test", "npx next lint"]);
+  });
+
+  it("Dev: coverage cited on a test case is copied onto that case, commit paths match the change set, and a SQL rollback file is a declared migration", () => {
+    const rollback = "packages/db/migrations/0001_experiments_rollback.sql";
+    const down = "packages/db/migrations/0001_experiments.down.sql";
+    const renamed = JSON.parse(JSON.stringify(AGENTS.dev!.mock(ctx)).replaceAll(down, rollback)) as DevOutput;
+    const extra = { ...renamed.files[0]!, path: "src/uncommitted.ts", language: "ts" as const, content: "export {}" };
+    const dev = { ...renamed, files: [...renamed.files, extra] };
+    const caseId = dev.tests[0]!.cases[0]!.id;
+    dev.tests[0]!.cases[0] = { ...dev.tests[0]!.cases[0]!, criterionNumbers: [1] };
+    const other = dev.acceptanceCriteriaCoverage.find((c) => c.criterionNumber === 2);
+    if (other && !other.testCaseIds.includes(caseId)) other.testCaseIds.push(caseId);
+    dev.pullRequest.commits = [{ message: "feat(db): schema", filePaths: ["this/file/does-not-exist.ts"] }];
+
+    const issues = validateDev(dev, ctx);
+    expect(issues.some((i) => i.includes("criterionNumbers") || i.includes("not included in any commit") || i.includes("not in the change set") || i.includes("not declared in migrations"))).toBe(true);
+
+    const out = normalizeDev(dev, ctx);
+    const alignedCase = out.tests[0]!.cases[0]!;
+    expect(alignedCase.criterionNumbers).toContain(1);
+    expect(alignedCase.criterionNumbers).toContain(2);
+    const committed = new Set(out.pullRequest.commits.flatMap((c) => c.filePaths));
+    expect([...committed].every((p) => out.files.some((f) => f.path === p) || out.tests.some((t) => t.path === p))).toBe(true);
+    expect(out.files.every((f) => committed.has(f.path))).toBe(true);
+    expect(validateDev(out, ctx).filter((i) => i.includes("rollback") || i.includes("criterionNumbers") || i.includes("not included in any commit") || i.includes("not in the change set") || i.includes("not declared in migrations"))).toEqual([]);
+  });
+
+  it("Dev: a k6 check() and thresholds count as assertions, and a missing case name is aligned to a check label", () => {
+    const dev = clone(AGENTS.dev!.mock(ctx) as DevOutput);
+    const content = [
+      "import http from 'k6/http';",
+      "import { check } from 'k6';",
+      "export const options = { thresholds: { http_req_duration: ['p(99)<200'] } };",
+      "export default function () {",
+      "  check(http.get('http://localhost/'), { 'status is 201': (r) => r.status === 201 });",
+      "}",
+    ].join("\n");
+    dev.tests.push({
+      ...dev.tests[0]!,
+      id: "test-k6",
+      path: "tests/load/k6-script.js",
+      framework: "k6",
+      type: "e2e",
+      content,
+      cases: [{ id: "tc-k6", name: "K6 script contains p99 threshold", criterionNumbers: [], kind: "performance" }],
+    });
+    const aboutK6 = (issues: string[]) => issues.filter((i) => i.includes("k6-script.js"));
+    expect(aboutK6(validateDev(dev, ctx)).some((i) => i.includes("no assertions"))).toBe(false);
+    expect(aboutK6(validateDev(dev, ctx)).some((i) => i.includes("does not appear verbatim"))).toBe(true);
+    const out = normalizeDev(dev);
+    expect(out.tests.find((t) => t.path === "tests/load/k6-script.js")!.cases[0]!.name).toBe("status is 201");
+    expect(aboutK6(validateDev(out, ctx))).toEqual([]);
   });
 });

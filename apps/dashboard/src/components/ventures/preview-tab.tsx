@@ -90,7 +90,7 @@ export function PreviewTab({ productId, productName, hasRepo }: { productId: str
       ) : (
         <>
           <ProfileSummary profile={state.profile} onEdit={() => setEditing(true)} />
-          <StartPreview productId={productId} disabled={!state.dockerAvailable || state.killSwitch} onStarted={load} />
+          <StartPreview productId={productId} disabled={state.killSwitch} onStarted={load} />
         </>
       )}
 

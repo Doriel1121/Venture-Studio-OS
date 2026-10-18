@@ -434,7 +434,7 @@ const RiskSchema = z.object({
   likelihood: scale("Likelihood"),
   impact: scale("Impact"),
   mitigation: z.string(),
-  relatedIds: z.array(z.string()).describe("Component, ADR or work item ids affected"),
+  relatedIds: z.array(z.string()).describe("Ids this risk concerns: architecture components, APIs, ADRs, work items, or upstream PRD requirement, NFR, screen and design-component ids. Never invent ids."),
 });
 
 const TechDebtSchema = z.object({
@@ -447,7 +447,7 @@ const TechDebtSchema = z.object({
 
 const ScreenCoverageSchema = z.object({
   screenId: z.string().describe("Design screen id from <upstream_artifacts> (cdo)"),
-  componentIds: z.array(z.string()).min(1),
+  componentIds: z.array(z.string()).min(1).describe("Architecture component ids that serve this screen, and/or design component ids it is built from"),
   apiIds: z.array(z.string()).min(1).describe("APIs the screen needs"),
   notes: z.string(),
 });

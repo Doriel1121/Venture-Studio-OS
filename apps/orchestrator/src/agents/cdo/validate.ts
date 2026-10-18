@@ -5,8 +5,11 @@ import { CONTRAST_MINIMUM, contrastRatio, isHex, nearestPassingShade } from "./c
 import type { DesignSpec } from "./schema.js";
 
 /**
- * Contrast ratios are derived from the two hex values: computed here rather than trusted from the model (which
- * cannot do the WCAG arithmetic reliably). Whether a color passes its requirement is still validated below.
+ * Derived values and mechanical links are filled in here, for every product. Contrast is recomputed from the hex
+ * values (the model cannot do the WCAG arithmetic reliably). A sitemap screen id that does not exist is pointed at
+ * the one screen with the same route, and any screen still missing from the sitemap gets a node. A user story the
+ * model already placed on a screen is added to a flow that already visits that screen. Requirement coverage is not
+ * guessed: which screen owns a requirement is a design decision, and validation still checks it.
  */
 export function normalizeDesignSpec(o: DesignSpec): DesignSpec {
   const byId = new Map(o.designTokens.colors.map((c) => [c.id, c]));
@@ -15,7 +18,65 @@ export function normalizeDesignSpec(o: DesignSpec): DesignSpec {
     if (!bg || bg.id === c.id) return c;
     return { ...c, contrastRatioLight: contrastRatio(c.lightHex, bg.lightHex) ?? c.contrastRatioLight, contrastRatioDark: contrastRatio(c.darkHex, bg.darkHex) ?? c.contrastRatioDark };
   });
-  return { ...o, designTokens: { ...o.designTokens, colors } };
+  const spec = { ...o, designTokens: { ...o.designTokens, colors } };
+  if (!spec.screens || !spec.informationArchitecture?.sitemap) return spec;
+  return {
+    ...spec,
+    informationArchitecture: { ...spec.informationArchitecture, sitemap: alignSitemap(spec) },
+    userFlows: spec.userFlows ? alignStoryCoverage(spec) : spec.userFlows,
+  };
+}
+
+function alignSitemap(o: DesignSpec): DesignSpec["informationArchitecture"]["sitemap"] {
+  const screenIds = new Set(o.screens.map((s) => s.id));
+  const byRoute = new Map<string, string[]>();
+  for (const s of o.screens) {
+    const ids = byRoute.get(s.route) ?? [];
+    ids.push(s.id);
+    byRoute.set(s.route, ids);
+  }
+  const sitemap = o.informationArchitecture.sitemap.map((n) => {
+    if (!n.screenId || screenIds.has(n.screenId)) return n;
+    const matches = byRoute.get(n.route) ?? [];
+    return matches.length === 1 ? { ...n, screenId: matches[0]! } : { ...n, screenId: null };
+  });
+  const linked = new Set(sitemap.flatMap((n) => (n.screenId ? [n.screenId] : [])));
+  const usedIds = new Set(sitemap.map((n) => n.id));
+  for (const s of o.screens) {
+    if (linked.has(s.id)) continue;
+    let id = `nav-${s.id.replace(/^scr-/, "")}`;
+    while (usedIds.has(id)) id = `${id}-screen`;
+    usedIds.add(id);
+    linked.add(s.id);
+    sitemap.push({
+      id,
+      label: s.name,
+      route: s.route,
+      parentId: null,
+      screenId: s.id,
+      inPrimaryNav: false,
+      navOrder: null,
+      icon: null,
+      description: s.name,
+    });
+  }
+  return sitemap;
+}
+
+/** Stories already assigned to a screen belong on a flow that visits that screen. Stories with no such flow stay uncovered. */
+function alignStoryCoverage(o: DesignSpec): DesignSpec["userFlows"] {
+  const flows = o.userFlows.map((f) => ({ ...f, storyIds: [...f.storyIds] }));
+  const covered = new Set(flows.flatMap((f) => f.storyIds));
+  for (const screen of o.screens) {
+    const flow = flows.find((f) => f.steps.some((step) => step.screenId === screen.id) || f.entryPoints.includes(screen.id));
+    if (!flow) continue;
+    for (const storyId of screen.storyIds) {
+      if (covered.has(storyId)) continue;
+      flow.storyIds.push(storyId);
+      covered.add(storyId);
+    }
+  }
+  return flows;
 }
 
 /** WCAG 2.2 AA success criteria every OptiFlow-style dashboard spec must address explicitly. */
@@ -164,7 +225,10 @@ export function validateDesignSpec(o: DesignSpec, ctx: AgentContext): string[] {
     ...(research?.personas.map((p) => p.id) ?? []),
     ...ctx.product.profile.personas.map((p) => p.id),
   ]);
-  const reqIds = prd ? prd.requirements.map((r) => r.id) : null;
+  // Functional musts still need a screen or a non-UI listing. NFR ids (nfr-*) are real PRD ids too:
+  // storage, latency, retention. Rejecting them as "unknown" makes the check impossible to pass.
+  const functionalIds = prd ? prd.requirements.map((r) => r.id) : null;
+  const reqIds = functionalIds ? [...functionalIds, ...(prd?.nonFunctionalRequirements ?? []).map((n) => n.id)] : null;
   const storyIds = prd ? prd.userStories.map((s) => s.id) : null;
   const metricIds = prd ? prd.successMetrics.map((m) => m.id) : null;
 

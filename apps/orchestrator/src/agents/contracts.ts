@@ -23,6 +23,8 @@ export const PrdContract = ref({
   requirements: z.array(ref({ id: z.string(), title: z.string(), priority: z.enum(["must", "should", "could", "wont"]) })),
   userStories: z.array(ref({ id: z.string(), personaId: z.string(), requirementIds: z.array(z.string()) })),
   successMetrics: z.array(ref({ id: z.string(), name: z.string() })),
+  /** Storage, latency, retention, and similar constraints. Valid design references; not extra screens. */
+  nonFunctionalRequirements: z.array(ref({ id: z.string() })).optional(),
 });
 export type PrdView = z.infer<typeof PrdContract>;
 

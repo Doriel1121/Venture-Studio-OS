@@ -79,7 +79,7 @@ const FileChangeSchema = z.object({
 
 const TestCaseSchema = z.object({
   id: id("tc-rejects-unbalanced-weights"),
-  name: z.string().describe("The exact test title string as written in the file's it()/test() call (must appear verbatim in content)"),
+  name: z.string().describe("The exact title as written in this file: an it()/test() string, or a k6 check() label. It must appear verbatim in content"),
   criterionNumbers: z
     .array(z.number().int().min(1))
     .describe("1-based numbers of the work item's acceptance criteria this case proves; empty for extra edge-case tests"),

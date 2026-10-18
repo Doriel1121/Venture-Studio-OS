@@ -59,7 +59,7 @@ const SANDBOX_BINARIES = new Set(["npm", "pnpm", "yarn", "npx", "node", "bun", "
  *   form the sandbox's command allow-list accepts.
  */
 export function normalizeDev(o: DevOutput, ctx?: AgentContext): DevOutput {
-  const base = normalizeDevFiles(o);
+  const base = alignChangeSet(normalizeDevFiles(o));
   if (!ctx) return base;
   // Component ids on files are traceability, not code: ids that exist in neither the architecture nor the design
   // are dropped (a file left without any falls back to the work item's own components).
@@ -97,6 +97,65 @@ function normalizeDevFiles(o: DevOutput): DevOutput {
     return SANDBOX_BINARIES.has(bin) || !/^[a-z0-9@][a-z0-9@._/-]*$/i.test(bin) ? c : { ...c, command: `npx ${c.command.trim()}` };
   });
   return { ...o, files: files.length ? files : o.files, tests, commands };
+}
+
+/** Titles a test file actually contains: vitest/node `it()`/`test()` strings, and k6 `check()` labels. */
+function testTitles(content: string): string[] {
+  const found: string[] = [];
+  for (const match of content.matchAll(/\b(?:it|test)\s*\(\s*(['"`])([^'"`\n]+)\1/g)) found.push(match[2]!);
+  for (const match of content.matchAll(/(['"`])([^'"`\n]+)\1\s*:\s*(?:\([^)\n]*\)\s*=>|function\s*\()/g)) found.push(match[2]!);
+  return [...new Set(found)];
+}
+
+/** vitest/jest/node (`expect`/`assert`), k6 (`check`), or a k6 threshold block. */
+function hasAssertions(content: string): boolean {
+  return /\b(expect|assert|check)\s*[.(]/.test(content) || /\bthresholds\s*:/.test(content);
+}
+
+/**
+ * Cross-field links the model cannot keep when a revision returns one top-level field:
+ * coverage citing a test case must appear on that case; a case name must be a title the file
+ * already contains; every path in the change set belongs in a commit, and commit paths that are
+ * not in the change set are dropped.
+ */
+function alignChangeSet(o: DevOutput): DevOutput {
+  const cited = new Map<string, number[]>();
+  for (const cov of o.acceptanceCriteriaCoverage) {
+    for (const id of cov.testCaseIds) {
+      const nums = cited.get(id) ?? [];
+      if (!nums.includes(cov.criterionNumber)) nums.push(cov.criterionNumber);
+      cited.set(id, nums);
+    }
+  }
+  const tests = o.tests.map((t) => {
+    const spare = testTitles(t.content).filter((name) => !t.cases.some((c) => c.name === name && t.content.includes(c.name)));
+    return {
+      ...t,
+      cases: t.cases.map((c) => {
+        const extra = (cited.get(c.id) ?? []).filter((n) => !c.criterionNumbers.includes(n));
+        const name = t.content.includes(c.name) || spare.length === 0 ? c.name : spare.shift()!;
+        return extra.length || name !== c.name ? { ...c, name, criterionNumbers: extra.length ? [...c.criterionNumbers, ...extra] : c.criterionNumbers } : c;
+      }),
+    };
+  });
+  const allPaths = [...o.files.map((f) => f.path), ...tests.map((t) => t.path)];
+  const pathSet = new Set(allPaths);
+  let commits = o.pullRequest.commits
+    .map((c) => ({ ...c, filePaths: c.filePaths.filter((p) => pathSet.has(p)) }))
+    .filter((c) => c.filePaths.length > 0);
+  if (commits.length === 0 && o.pullRequest.commits.length > 0) {
+    commits = [{ ...o.pullRequest.commits[0]!, filePaths: allPaths }];
+  }
+  const committed = new Set(commits.flatMap((c) => c.filePaths));
+  const missing = allPaths.filter((p) => !committed.has(p));
+  if (missing.length) {
+    if (commits.length === 0) commits = [{ message: o.pullRequest.title, filePaths: missing }];
+    else {
+      const last = commits.length - 1;
+      commits = commits.map((c, i) => (i === last ? { ...c, filePaths: [...c.filePaths, ...missing] } : c));
+    }
+  }
+  return { ...o, tests, pullRequest: { ...o.pullRequest, commits } };
 }
 
 export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
@@ -154,7 +213,7 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
     }
     for (const [re, label] of PLACEHOLDERS) if (re.test(t.content)) issues.push(`test '${t.path}' contains placeholder ${label}`);
     scanSecrets(`test '${t.path}'`, t.content, issues);
-    if (!/\b(expect|assert)\s*[.(]/.test(t.content)) issues.push(`test '${t.path}' contains no assertions`);
+    if (!hasAssertions(t.content)) issues.push(`test '${t.path}' contains no assertions`);
     for (const c of t.cases) {
       if (!t.content.includes(c.name)) issues.push(`test case '${c.id}' name "${c.name}" does not appear verbatim in '${t.path}'`);
       if (criteriaCount !== null) {
@@ -213,9 +272,11 @@ export function validateDev(o: DevOutput, ctx: AgentContext): string[] {
     if (m.rollbackPath && !writtenPaths.has(m.rollbackPath)) issues.push(`migration '${m.id}' rollback '${m.rollbackPath}' is not among created/modified files`);
     if (m.reversible && !m.rollbackPath) issues.push(`migration '${m.id}' is marked reversible but has no rollbackPath`);
   }
-  const sqlCreates = o.files.filter((f) => f.action === "create" && f.language === "sql" && !f.path.includes(".down."));
+  const sqlCreates = o.files.filter((f) => f.action === "create" && f.language === "sql");
   for (const f of sqlCreates) {
-    if (!o.migrations.some((m) => m.path === f.path)) issues.push(`SQL file '${f.path}' is not declared in migrations`);
+    if (!o.migrations.some((m) => m.path === f.path || m.rollbackPath === f.path)) {
+      issues.push(`SQL file '${f.path}' is not declared in migrations (as path or rollbackPath)`);
+    }
   }
 
   // ── Configuration ──

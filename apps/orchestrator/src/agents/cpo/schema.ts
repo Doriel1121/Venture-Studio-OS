@@ -3,7 +3,7 @@ import { ConfidenceSchema, EvidenceSchema } from "../common.js";
 
 /**
  * Product Requirements Document produced by the CPO agent.
- * Superset of PrdContract (agents/contracts.ts): requirements, userStories, successMetrics.
+ * Superset of PrdContract (agents/contracts.ts): requirements, userStories, successMetrics, nonFunctionalRequirements.
  * Structured-output friendly: required fields, nullable instead of optional, no unions/records.
  */
 

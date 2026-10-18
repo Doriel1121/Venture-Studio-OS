@@ -42,6 +42,8 @@ export interface GraphDeps {
 
 /** Sandbox failures send a change set back at most this many times before it is proposed anyway (as a draft, failures visible). */
 const MAX_QA_ROUNDS = 2;
+/** After this many CEO rejections, an identical automated failure is not sent back to the model again. */
+const MAX_IDENTICAL_REJECTION_ROUNDS = 2;
 
 export const NODES = {
   prepare: "prepare",
@@ -393,7 +395,11 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     await store.assertRunActive(s.runId, `${role}:review`);
     const task = await store.getTask(s.taskId!);
     const ctx = await buildContext(s, def, task);
-    const verdict = await executor.review(def, ctx, task.output, s.attempt, attribution(s, role, task.id));
+    // Re-apply today's mechanical repairs before scoring. A later rule change (or a revision that
+    // returned one field and left another inconsistent) must not fail a draft the software can align.
+    const output = def.normalize && task.output ? def.normalize(task.output, ctx) : task.output;
+    if (output && output !== task.output) await store.updateTask(task.id, { output: output as Record<string, unknown> });
+    const verdict = await executor.review(def, ctx, output, s.attempt, attribution(s, role, task.id));
     await store.appendReview(task.id, { ...verdict, round: s.round });
     await events.emit({
       productId: s.productId,
@@ -467,12 +473,34 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
   async function awaitApproval(s: WorkflowStateType): Promise<WorkflowUpdate> {
     // Pauses the graph here. Nothing runs before interrupt(), because the node restarts on resume.
     interrupt({ approvalId: s.approvalId });
-    const { role } = stage(s);
+    const { role, def } = stage(s);
     const approval = await store.getApproval(s.approvalId!);
     if (approval.status === "pending") throw new AppError(`Approval ${approval.id} is still pending`, "approval_pending", 409);
     await store.assertRunActive(s.runId, `${role}:await_approval`);
     const decision = { status: approval.status === "approved" ? ("approved" as const) : ("rejected" as const), note: approval.decisionNote };
     if (decision.status === "rejected") {
+      if (s.round >= MAX_IDENTICAL_REJECTION_ROUNDS && s.taskId && s.verdict && !s.verdict.passed) {
+        const task = await store.getTask(s.taskId);
+        if (task.output) {
+          try {
+            const ctx = await buildContext(s, def, task);
+            const draft = def.normalize ? def.normalize(task.output, ctx) : task.output;
+            const issues = def.validate(draft, ctx);
+            const previous = s.verdict.validationIssues ?? s.verdict.blockingIssues ?? [];
+            const same = issues.length > 0 && issues.length === previous.length && issues.every((issue) => previous.includes(issue));
+            if (same) {
+              throw new AppError(
+                `${def.title} still fails the same automated check after ${s.round + 1} rounds (${issues[0]}). This rejection was not retried: another rewrite cannot clear a check the draft already fails. Approve an escalation to accept the draft, or fix the check.`,
+                "review_exhausted",
+                409,
+              );
+            }
+          } catch (err) {
+            if (err instanceof AppError && err.code === "review_exhausted") throw err;
+            log.warn({ err, runId: s.runId, role }, "could not recheck the draft before another revision round");
+          }
+        }
+      }
       await store.setTaskStatus(s.taskId!, "running");
       return { decision, attempt: 0, round: s.round + 1 };
     }

@@ -23,12 +23,14 @@ function taskBrief(ctx: AgentContext): string {
 
   if (prd) {
     const must = prd.requirements.filter((r) => r.priority === "must");
+    const nfrs = prd.nonFunctionalRequirements ?? [];
     lines.push(
       `The PRD in <upstream_artifacts> is your contract. Coverage checklist — every one of these ${must.length} "must" requirements needs >= 1 screen ` +
         `(or, only if it has no user-facing surface at all, an entry in nonUiRequirementIds): ${must.map((r) => r.id).join(", ") || "(none)"}.`,
       `Realize every user story in at least one user flow: ${prd.userStories.map((s) => `${s.id} (persona ${s.personaId})`).join(", ") || "(none)"}.`,
       `Map analytics events to these success metric ids where relevant: ${prd.successMetrics.map((m) => m.id).join(", ") || "(none)"}.`,
     );
+    if (nfrs.length) lines.push(`These non-functional ids are valid on a screen or in nonUiRequirementIds (they do not each need a screen): ${nfrs.map((n) => n.id).join(", ")}.`);
   } else {
     lines.push("No conforming PRD is available. Derive screens from the product profile's jobs-to-be-done, leave requirementIds/storyIds empty, and raise a blocking open question owned by the CPO.");
   }

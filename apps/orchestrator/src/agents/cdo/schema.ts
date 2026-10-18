@@ -395,7 +395,7 @@ export const DesignSpecSchema = z.object({
   screens: z.array(ScreenSchema).min(1),
   nonUiRequirementIds: z
     .array(z.string())
-    .describe("PRD requirement ids with NO user-facing surface (pure backend). Every other 'must' requirement must be covered by >= 1 screen."),
+    .describe("Functional or non-functional PRD ids with NO user-facing surface (storage, latency, retention, token entropy). Every functional 'must' requirement must be covered by >= 1 screen or listed here. Never invent ids."),
   userFlows: z.array(UserFlowSchema).min(1),
   microcopy: z.array(MicrocopySchema).min(1),
   accessibilityChecklist: z.array(AccessibilityItemSchema).min(1),

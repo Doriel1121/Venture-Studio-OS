@@ -52,7 +52,8 @@ export async function ensureImage(image: string): Promise<void> {
 }
 
 export async function dockerAvailable(): Promise<boolean> {
-  return (await run("docker", ["version", "--format", "{{.Server.Version}}"], 15_000)).code === 0;
+  // A missing daemon can sit on the pipe for a long time. The preview page waits on this, so give up quickly.
+  return (await run("docker", ["version", "--format", "{{.Server.Version}}"], 3_000)).code === 0;
 }
 
 export function detectInstall(files: Set<string>): string {

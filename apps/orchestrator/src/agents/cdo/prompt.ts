@@ -79,7 +79,9 @@ architects against, and the CEO approves it at the design gate.
 ## Coverage and consistency rules (checked by software)
 - Every PRD "must" requirement appears in at least one screen's requirementIds. Only pure backend requirements
   with no user-facing surface may go in nonUiRequirementIds, and then must not also be mapped to a screen.
-  Never design "wont" requirements. Every PRD user story is realized by at least one user flow.
+  Non-functional ids (nfr-*) from the PRD are valid there too when they have no screen — storage, latency,
+  retention, unguessable links. Never invent ids, and never design "wont" requirements.
+  Every PRD user story is realized by at least one user flow.
 - Every screen, component, flow, token, sitemap node, chart and state has a unique kebab-case id; every
   reference (component ids in sections, screen ids in flows, token ids in anatomy, paired background tokens,
   breakpoint ids, chart component/screen/color ids, build order) resolves to something defined in this spec.

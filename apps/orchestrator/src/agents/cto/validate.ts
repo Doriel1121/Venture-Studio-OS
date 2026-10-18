@@ -12,7 +12,7 @@ const STRIDE = [
   "elevation_of_privilege",
 ] as const;
 
-/** Reference fields that point at components (by name: componentId, consumerComponentIds, …; relatedIds lists components, ADRs or work items, never APIs). */
+/** Reference fields that point at components (by name: componentId, consumerComponentIds, …). relatedIds may list components, ADRs, work items, APIs, or upstream ids. */
 const COMPONENT_REF = /component/i;
 
 /**
@@ -42,7 +42,7 @@ export function normalizeArchitecture(o: ArchitectureOutput): ArchitectureOutput
     totalMonthlyUsdAt10x: Math.round(o.costEstimate.lineItems.reduce((s, l) => s + l.monthlyUsdAt10x, 0) * 100) / 100,
   };
   o = { ...o, costEstimate: { ...o.costEstimate, ...totals } };
-  if (!rename.size) return o;
+  if (!rename.size) return linkProvidedApis(o);
   const remap = (key: string, v: unknown): unknown => {
     if (Array.isArray(v)) return v.map((x) => remap(key, x));
     if (typeof v === "string") return (COMPONENT_REF.test(key) || key === "relatedIds") && rename.has(v) ? rename.get(v) : v;
@@ -51,7 +51,25 @@ export function normalizeArchitecture(o: ArchitectureOutput): ArchitectureOutput
   };
   const out = remap("", o) as ArchitectureOutput;
   out.components = out.components.map((c, i) => (rename.has(o.components[i]!.id) ? { ...c, id: rename.get(o.components[i]!.id)! } : c));
-  return out;
+  return linkProvidedApis(out);
+}
+
+/** An API names its owner; that owner must list the API. A revision that returns only one of the two fields cannot keep them in sync. */
+function linkProvidedApis(o: ArchitectureOutput): ArchitectureOutput {
+  const missing = new Map<string, string[]>();
+  for (const api of o.apis) {
+    const owner = o.components.find((c) => c.id === api.componentId);
+    if (!owner || owner.providesApiIds.includes(api.id)) continue;
+    missing.set(owner.id, [...(missing.get(owner.id) ?? []), api.id]);
+  }
+  if (!missing.size) return o;
+  return {
+    ...o,
+    components: o.components.map((c) => {
+      const extra = missing.get(c.id);
+      return extra ? { ...c, providesApiIds: [...c.providesApiIds, ...extra] } : c;
+    }),
+  };
 }
 
 export function validateArchitecture(o: ArchitectureOutput, ctx: AgentContext): string[] {
@@ -193,8 +211,10 @@ export function validateArchitecture(o: ArchitectureOutput, ctx: AgentContext): 
   }
 
   // ─── Design coverage ────────────────────────────────────────────────────
+  // A screen is served by architecture components and built from the CDO's components. Both id spaces are real.
+  const designComponentIds = design?.components.map((c) => c.id) ?? [];
   for (const sc of o.designCoverage) {
-    refs(`Design coverage ${sc.screenId} componentIds`, sc.componentIds, componentIds);
+    refs(`Design coverage ${sc.screenId} componentIds`, sc.componentIds, [...componentIds, ...designComponentIds]);
     refs(`Design coverage ${sc.screenId} apiIds`, sc.apiIds, apiById.keys());
   }
   if (design) {
@@ -281,7 +301,14 @@ export function validateArchitecture(o: ArchitectureOutput, ctx: AgentContext): 
   }
 
   // ─── Other references ───────────────────────────────────────────────────
-  for (const r of o.risks) refs(`Risk ${r.id} relatedIds`, r.relatedIds, allIds);
+  // A risk is often about a requirement or a screen. Those ids live on the PRD and the design, not in this document.
+  const upstreamIds = [
+    ...(prd?.requirements.map((r) => r.id) ?? []),
+    ...(prd?.nonFunctionalRequirements?.map((n) => n.id) ?? []),
+    ...(design?.screens.map((s) => s.id) ?? []),
+    ...designComponentIds,
+  ];
+  for (const r of o.risks) refs(`Risk ${r.id} relatedIds`, r.relatedIds, [...allIds, ...upstreamIds]);
 
   // ─── Anti-hallucination ─────────────────────────────────────────────────
   if (ctx.research) {

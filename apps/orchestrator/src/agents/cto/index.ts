@@ -33,7 +33,7 @@ function taskBrief(ctx: AgentContext): string {
   if (design) {
     lines.push(
       `Design spec (cdo): ${design.screens.length} screens (${design.screens.map((s) => s.id).join(", ")}). ` +
-        "Map every screen in designCoverage to the components and APIs that serve it, and set designScreenIds on UI components.",
+        "Map every screen in designCoverage to the architecture components and APIs that serve it; design component ids from this spec are also valid there. Set designScreenIds on UI components. Risk relatedIds may cite PRD requirement and NFR ids.",
     );
   } else {
     lines.push("No design spec is available; leave designCoverage empty and derive UI needs from the PRD user stories.");

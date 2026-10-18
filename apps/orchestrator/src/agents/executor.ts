@@ -26,6 +26,51 @@ export interface ActResult<T> {
   revisedFields?: string[];
 }
 
+const STALE_REJECTION_HEADER = /^fix every blocking issue the review found:?$/i;
+
+/**
+ * True when the CEO note only repeats validation issues.
+ * Once those checks pass, every bullet under the standard escalation header is stale too:
+ * earlier rounds quote checks that no longer apply, and rewriting a clean draft to chase them loops.
+ */
+/** A review that thinks tests[] is unused metadata and must be copied into files[]. The schema writes both. */
+function devSchemaComplaint(text: string): boolean {
+  const s = text.toLowerCase();
+  if (!s.includes("test")) return false;
+  return (
+    s.includes("files array") ||
+    s.includes("'files'") ||
+    s.includes('"files"') ||
+    s.includes("test metadata") ||
+    s.includes("tests metadata") ||
+    (s.includes("metadata") && s.includes("files")) ||
+    s.includes("will not be written") ||
+    (s.includes("remove") && s.includes("tests"))
+  );
+}
+
+function withoutDevSchemaComplaints(notes: string[]): string[] {
+  return notes.flatMap((note) => {
+    const kept = note.split("\n").filter((line) => !devSchemaComplaint(line));
+    const body = kept.join("\n").trim();
+    if (!body || STALE_REJECTION_HEADER.test(body)) return [];
+    return [body];
+  });
+}
+
+function feedbackOnlyRestates(notes: string[], issues: string[], issuesNowClear = false): boolean {
+  if (notes.length === 0) return true;
+  const known = new Set(issues.map((issue) => issue.trim()));
+  return notes.every((note) => {
+    const lines = note
+      .split("\n")
+      .map((line) => line.trim().replace(/^[-*•]\s*/, "").replace(/^fix:\s*/i, ""))
+      .filter(Boolean);
+    const templated = lines.some((line) => STALE_REJECTION_HEADER.test(line));
+    return lines.every((line) => STALE_REJECTION_HEADER.test(line) || known.has(line) || (issuesNowClear && templated));
+  });
+}
+
 const REVISION_INSTRUCTIONS = `<revision_mode>
 Your previous draft is in <previous_attempt>, with the reviewer's verdict. Correct it; do not rewrite it.
 - Fix EVERY issue listed there (validationIssues, blockingIssues, requiredChanges, low scores) and follow any <ceo_feedback>.
@@ -75,10 +120,24 @@ export class AgentExecutor {
     if (prev?.output && prev.verdict.source === "validation" && !prev.verdict.passed && model.provider !== "mock") {
       const draft = def.normalize ? def.normalize(prev.output, ctx) : prev.output;
       const current = def.validate(draft, ctx);
-      if (current.length === 0 && ctx.ceoFeedback.length === 0) return { output: draft as T, costUsd: 0, model: model.model, revisedFields: [] };
+      // A note that only repeats checks which now pass must not force another rewrite.
+      const priorIssues = prev.verdict.validationIssues ?? prev.verdict.blockingIssues ?? [];
+      if (current.length === 0 && feedbackOnlyRestates(ctx.ceoFeedback, priorIssues, true)) return { output: draft as T, costUsd: 0, model: model.model, revisedFields: [] };
       // "Fix: <issue>" required changes echo the issues: keep only those still true, plus any other guidance.
       const requiredChanges = (prev.verdict.requiredChanges ?? []).filter((r) => !r.startsWith("Fix: ") || current.includes(r.slice(5)));
       ctx = { ...ctx, previousAttempt: { ...prev, verdict: { ...prev.verdict, validationIssues: current, blockingIssues: current, requiredChanges } } };
+    }
+    // The critic sometimes scores a Dev change set as empty because tests live in tests[] rather than files[].
+    // That is the schema. Once validation is clean, do not spend a rewrite on it.
+    if (prev?.output && prev.verdict.source === "critic" && !prev.verdict.passed && def.role === "dev" && model.provider !== "mock") {
+      const draft = def.normalize ? def.normalize(prev.output, ctx) : prev.output;
+      const current = def.validate(draft, ctx);
+      const complaints = [...(prev.verdict.blockingIssues ?? []), ...(prev.verdict.requiredChanges ?? [])];
+      const onlySchema = complaints.length > 0 && complaints.every(devSchemaComplaint);
+      const notes = withoutDevSchemaComplaints(ctx.ceoFeedback);
+      if (current.length === 0 && onlySchema && feedbackOnlyRestates(notes, prev.verdict.validationIssues ?? [], true)) {
+        return { output: draft as T, costUsd: 0, model: model.model, revisedFields: [] };
+      }
     }
     const system = `${STUDIO_OPERATING_PRINCIPLES}\n\n${def.systemPrompt}`;
     const user = renderContext(def, ctx);
@@ -221,9 +280,14 @@ export class AgentExecutor {
     const user = [
       `<artifact_under_review agent="${def.role}" title="${def.title}">\n${JSON.stringify(output, null, 1)}\n</artifact_under_review>`,
       `<rubric>\n${renderRubric(def.rubric)}\n</rubric>`,
-      `<author_context>\n${renderContext(def, { ...ctx, previousAttempt: null })}\n</author_context>`,
+      `<author_context>\n${renderContext(def, { ...ctx, previousAttempt: null, ceoFeedback: def.role === "dev" ? withoutDevSchemaComplaints(ctx.ceoFeedback).filter((note) => !feedbackOnlyRestates([note], [], true)) : ctx.ceoFeedback })}\n</author_context>`,
+      def.role === "dev"
+        ? `<schema_contract>files[] is production code. tests[] is test code, including k6 scripts, and it is written to the repository. A test file in tests[] with content is implemented. Do not require it in files[] as well. k6 check() and thresholds are assertions.</schema_contract>`
+        : "",
       `<review_task>Review attempt ${attempt} of the ${def.title}'s artifact. Score every rubric criterion by id.</review_task>`,
-    ].join("\n\n");
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const result = await this.gateway.generate({
       model: this.models.get("critic"),
