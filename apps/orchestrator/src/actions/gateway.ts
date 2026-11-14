@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import type { ActionDecision, ActionOutcome, ToolRisk } from "@vsos/shared";
+import type { ActionDecision, ActionOutcome, IntegrationId, ToolRisk } from "@vsos/shared";
 import { approvals, products, toolInvocations, type Database } from "@vsos/db";
 import { AppError, NotFoundError } from "../errors.js";
 import type { Logger } from "../logger.js";
@@ -80,6 +80,12 @@ export class ActionGateway {
         await this.db.update(products).set({ settings: { ...settings, cloud } }).where(eq(products.id, ctx.productId));
       },
     };
+  }
+
+  /** True when this integration has usable credentials (venture vault, studio vault, or environment). */
+  async integrationConnected(integrationId: IntegrationId, productId: string): Promise<boolean> {
+    const conn = await this.connections.resolve(this.registry.integration(integrationId), productId);
+    return conn.source !== null;
   }
 
   async request(req: ActionRequest, ctx: ActionContext): Promise<GatewayResult> {

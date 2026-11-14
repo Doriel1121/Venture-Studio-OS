@@ -249,7 +249,7 @@ export function createSandboxTools(): AnyToolDefinition[] {
         `Install: \`${i.installCommand ?? "auto-detected from the lockfile"}\``,
         ...i.commands.map((c) => `- ${c.purpose}: \`${c.command}\` in \`${c.workingDirectory}\``),
       ].join("\n"),
-    rateLimitPerHour: 20,
+    rateLimitPerHour: 60,
     timeoutMs: 25 * 60_000,
     mock: (i) => ({
       passed: true,
@@ -309,7 +309,7 @@ export function createSandboxTools(): AnyToolDefinition[] {
         "",
         ...i.tests.map((t) => `- \`${t.path}\``),
       ].join("\n"),
-    rateLimitPerHour: 10,
+    rateLimitPerHour: 30,
     timeoutMs: 75 * 60_000, // includes a possible first-time image pull
     mock: (i) => ({
       passed: true,

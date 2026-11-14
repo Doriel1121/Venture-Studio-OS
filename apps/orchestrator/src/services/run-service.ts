@@ -14,6 +14,19 @@ import { releaseIncident, settleHealDecision } from "../heal/dispatch.js";
 import { settleRevisionDecision } from "../repo/revisions.js";
 import { buildPlan } from "./work-queue.js";
 
+/**
+ * A review escalation (the critic's pass flag is false) cannot be approved. Heal and revision
+ * escalations do not carry `review.passed === false`, so they stay decidable.
+ * Returns the refusal, or null when the decision may be recorded.
+ */
+export function reviewAcceptanceBlock(approval: { type: string; payload: unknown }): string | null {
+  if (approval.type !== "escalation") return null;
+  const review = (approval.payload as { review?: { passed?: boolean; weightedScore?: number } } | null)?.review;
+  if (!review || review.passed !== false) return null;
+  const score = typeof review.weightedScore === "number" ? String(review.weightedScore) : "below the bar";
+  return `This draft scored ${score} and did not pass review. Send it back to be fixed; the next stage cannot start from a failed draft.`;
+}
+
 export const CreateRunSchema = z.object({
   graph: z.enum(WORKFLOW_GRAPHS).default("build"),
   goal: z.string().min(10).max(2_000),
@@ -118,19 +131,23 @@ export class RunService {
   /**
    * Records the CEO decision, then resumes the paused graph. Budget stops (run-level approvals
    * without a task) top up the budget / run cap and retry from the last checkpoint.
+   * A failed review cannot be accepted: the next stage must not start from a draft below the bar.
    */
   async decide(approvalId: string, raw: DecisionInput) {
     const input = DecisionSchema.parse(raw);
+    const [existing] = await this.db.select().from(approvals).where(eq(approvals.id, approvalId));
+    if (!existing) throw new NotFoundError("Approval", approvalId);
+    if (existing.status !== "pending") throw new ConflictError(`Approval already ${existing.status}`);
+    if (input.decision === "approved") {
+      const block = reviewAcceptanceBlock(existing);
+      if (block) throw new ConflictError(block);
+    }
     const [approval] = await this.db
       .update(approvals)
       .set({ status: input.decision, decisionNote: input.note, decidedAt: new Date() })
       .where(and(eq(approvals.id, approvalId), eq(approvals.status, "pending")))
       .returning();
-    if (!approval) {
-      const [existing] = await this.db.select({ status: approvals.status }).from(approvals).where(eq(approvals.id, approvalId));
-      if (!existing) throw new NotFoundError("Approval", approvalId);
-      throw new ConflictError(`Approval already ${existing.status}`);
-    }
+    if (!approval) throw new ConflictError("Approval already decided");
 
     await this.events.emit({
       productId: approval.productId,

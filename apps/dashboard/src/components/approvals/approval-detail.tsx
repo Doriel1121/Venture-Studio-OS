@@ -49,6 +49,7 @@ export function ApprovalDetail({
   const escalated = isEscalation(a);
   const attempts = attemptsOf(a, task);
   const p = a.payload ?? {};
+  const belowBar = escalated && p.review?.passed === false;
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const [note, setNote] = useState("");
   const [noteMissing, setNoteMissing] = useState(false);
@@ -63,7 +64,7 @@ export function ApprovalDetail({
   const [confirmAccept, setConfirmAccept] = useState(false);
 
   const approve = () => {
-    if (busy || amountInvalid) return;
+    if (busy || amountInvalid || belowBar) return;
     if (issues.length && !confirmAccept) {
       setConfirmAccept(true);
       return;
@@ -179,7 +180,7 @@ export function ApprovalDetail({
               <div>
                 <div className="text-[14px] font-medium text-ink-1">{t("approvals:escalation.title")}</div>
                 <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">
-                  {attempts ? t("approvals:escalationBody", { count: attempts }) : t("approvals:escalation.generic")}
+                  {belowBar ? t("approvals:escalation.belowBar") : attempts ? t("approvals:escalationBody", { count: attempts }) : t("approvals:escalation.generic")}
                 </p>
                 {issues.length > 0 && (
                   <div className="mt-3">
@@ -300,7 +301,7 @@ export function ApprovalDetail({
           amountInvalid={amountInvalid}
           onApprove={approve}
           onReject={reject}
-          escalation={issues.length ? { issues: issues.length, confirming: confirmAccept, onCancel: () => setConfirmAccept(false) } : undefined}
+          escalation={belowBar || issues.length ? { issues: issues.length, confirming: confirmAccept, onCancel: () => setConfirmAccept(false), belowBar } : undefined}
         />
       )}
     </div>

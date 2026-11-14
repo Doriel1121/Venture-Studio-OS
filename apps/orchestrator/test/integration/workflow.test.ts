@@ -131,7 +131,7 @@ describe("build workflow (mock LLM, real Postgres + checkpointer)", () => {
     expect(ceoMemories.some((m) => m.content.includes("pricing experiment") && m.tags.includes("ceo-feedback"))).toBe(true);
   });
 
-  it("loops act → critic until the attempt cap, then escalates to the CEO; critic lessons become studio memory", async () => {
+  it("loops act → critic until the attempt cap, then refuses to accept a failed review", async () => {
     const cpo = getAgent("cpo");
     const failing = {
       ...mockPassingReview(cpo.rubric),
@@ -150,13 +150,11 @@ describe("build workflow (mock LLM, real Postgres + checkpointer)", () => {
     expect(task!.attempts).toBe(2);
     expect((task!.reviews as unknown[]).length).toBe(2);
 
-    await c.runs.decide(escalation.id, { decision: "approved", note: "Accept for now." });
-    expect((await runRow(c, run.id)).status).toBe("completed");
-
-    const lessons = await c.db.select().from(memories).where(and(eq(memories.scope, "studio"), eq(memories.agentRole, "cpo")));
-    expect(lessons.some((m) => m.content.includes("baseline, target and deadline"))).toBe(true);
-    const mistakes = await c.db.select().from(memories).where(and(eq(memories.productId, productId), eq(memories.kind, "mistake")));
-    expect(mistakes.length).toBeGreaterThan(0);
+    await expect(c.runs.decide(escalation.id, { decision: "approved", note: "Accept for now." })).rejects.toThrow(/did not pass review/);
+    const [still] = await c.db.select().from(approvals).where(eq(approvals.id, escalation.id));
+    expect(still!.status).toBe("pending");
+    expect((await runRow(c, run.id)).status).toBe("paused");
+    expect((escalation.payload as { review?: { passed?: boolean } }).review?.passed).toBe(false);
   });
 
   it("stops at the next step boundary when the CEO cancels", async () => {

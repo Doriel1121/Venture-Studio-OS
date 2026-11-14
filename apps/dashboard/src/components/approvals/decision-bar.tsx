@@ -22,8 +22,8 @@ export const DecisionBar = forwardRef<
     amountInvalid: boolean;
     onApprove: () => void;
     onReject: () => void;
-    /** An escalation with unresolved blocking issues: "send back to fix" leads, accepting asks to confirm. */
-    escalation?: { issues: number; confirming: boolean; onCancel: () => void };
+    /** An escalation with unresolved blocking issues: "send back to fix" leads, accepting asks to confirm. A failed review (belowBar) cannot be accepted. */
+    escalation?: { issues: number; confirming: boolean; onCancel: () => void; belowBar?: boolean };
   }
 >(function DecisionBar({ note, onNoteChange, isBudget, amount, onAmountChange, busy, noteMissing, amountInvalid, onApprove, onReject, escalation }, ref) {
   const { t, f } = useI18n();
@@ -111,7 +111,15 @@ export const DecisionBar = forwardRef<
 
         {escalation ? (
           <div className="ms-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-            {escalation.confirming ? (
+            {escalation.belowBar ? (
+              <>
+                <span className="text-[12.5px] text-ink-2">{t("approvals:escalation.belowBarShort")}</span>
+                <Button variant="primary" onClick={onReject} disabled={busy} className="h-11 flex-1 sm:h-10 sm:flex-none">
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CornerDownLeft className="h-4 w-4 rtl:-scale-x-100" />}
+                  {t("approvals:escalation.sendBack")}
+                </Button>
+              </>
+            ) : escalation.confirming ? (
               <>
                 <span className="text-[12.5px] text-critical-ink" role="alert">{t("approvals:escalation.confirmAccept")}</span>
                 <Button variant="ghost" onClick={escalation.onCancel} disabled={busy} className="h-10">

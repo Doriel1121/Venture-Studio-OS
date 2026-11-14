@@ -10,6 +10,7 @@ import { diagnoseFailure } from "../health/diagnosis.js";
 import { CODE_BOUND_APPROVALS } from "../repo/revisions.js";
 import type { RunInput } from "./engine.js";
 import type { CriticVerdict } from "../agents/critic.js";
+import { splitFindings } from "../agents/common.js";
 import type { AgentExecutor } from "../agents/executor.js";
 import { AGENTS, getAgent } from "../agents/registry.js";
 import type { AgentContext, AnyAgentDefinition, FigmaContext, IncidentContext, ProductSnapshot, RevisionContext } from "../agents/types.js";
@@ -22,6 +23,7 @@ import type { EventBus } from "../services/events.js";
 import type { TaskRow, WorkflowStore } from "../services/workflow-store.js";
 import type { ActionGateway } from "../actions/gateway.js";
 import type { ActionOutcomeSummary } from "../actions/types.js";
+import { ensureStageIntegrations } from "./provision.js";
 import { WorkflowState, type WorkflowStateType, type WorkflowUpdate } from "./state.js";
 
 export interface GraphDeps {
@@ -44,6 +46,27 @@ export interface GraphDeps {
 const MAX_QA_ROUNDS = 2;
 /** After this many CEO rejections, an identical automated failure is not sent back to the model again. */
 const MAX_IDENTICAL_REJECTION_ROUNDS = 2;
+/**
+ * Automatic retries of one task across all revision and QA rounds stop here and escalate the best draft. A CEO
+ * rejection always buys exactly one more attempt, even past this cap.
+ */
+export const MAX_TOTAL_ATTEMPTS_PER_TASK = 6;
+
+/** The strongest draft of the current round, kept so an escalation shows it instead of the last (possibly worse) one. */
+export interface BestDraft {
+  key: string;
+  output: Record<string, unknown>;
+  verdict: CriticVerdict;
+}
+
+/** Passing the deterministic checks beats failing them; then fewer blocking issues; then the critic's score. */
+export function isBetterDraft(a: CriticVerdict, b: CriticVerdict): boolean {
+  if (a.passed !== b.passed) return a.passed;
+  const rank = (v: CriticVerdict) => (v.source === "validation" ? 0 : 1);
+  if (rank(a) !== rank(b)) return rank(a) > rank(b);
+  if (a.blockingIssues.length !== b.blockingIssues.length) return a.blockingIssues.length < b.blockingIssues.length;
+  return a.weightedScore > b.weightedScore;
+}
 
 export const NODES = {
   prepare: "prepare",
@@ -63,8 +86,8 @@ export const NODES = {
  *
  *   prepare → act → review ─┬─ passed ─┬─ approval required → request_approval → await_approval ─┬─ approved → learn
  *                ▲          │          └─ otherwise ─────────────────────────────────────────────┼──────────→ learn
- *                │          ├─ failed, attempts left ──→ act                                      └─ rejected → act
- *                │          └─ failed, attempts exhausted → request_approval (escalation to CEO)
+ *                │          ├─ failed, attempts left ──→ act                                      └─ rejected → act (one attempt)
+ *                │          └─ failed, attempts exhausted → request_approval (escalation: send back only; a failed review cannot be accepted)
  *   learn → advance → prepare (next stage / next Dev work item) | finalize
  */
 export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpointSaver) {
@@ -329,6 +352,8 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
   async function act(s: WorkflowStateType): Promise<WorkflowUpdate> {
     const { role, def } = stage(s);
     await store.assertRunActive(s.runId, `${role}:act`);
+    // Integrations this stage needs are asked here, before the model runs. interrupt() restarts the node.
+    await ensureStageIntegrations(deps, store, events, s, await store.getTask(s.taskId!), role);
     const task = await store.getTask(s.taskId!);
     const ctx = await buildContext(s, def, task);
     const attr = attribution(s, role, task.id);
@@ -401,6 +426,12 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     if (output && output !== task.output) await store.updateTask(task.id, { output: output as Record<string, unknown> });
     const verdict = await executor.review(def, ctx, output, s.attempt, attribution(s, role, task.id));
     await store.appendReview(task.id, { ...verdict, round: s.round });
+    // CEO guidance (a new round) or a QA failure changes what "best" means, so the best draft is kept per round.
+    const key = `q${s.qaRound}:r${s.round}`;
+    const best = task.input.best as BestDraft | undefined;
+    if (output && (!best || best.key !== key || isBetterDraft(verdict, best.verdict))) {
+      await store.updateTask(task.id, { input: { ...task.input, best: { key, output: output as Record<string, unknown>, verdict } satisfies BestDraft } });
+    }
     await events.emit({
       productId: s.productId,
       runId: s.runId,
@@ -415,18 +446,35 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     return { verdict };
   }
 
-  function routeAfterReview(s: WorkflowStateType): string {
+  async function routeAfterReview(s: WorkflowStateType): Promise<string> {
     const { def } = stage(s);
     if (s.verdict?.passed) return needsApproval(s, def) ? NODES.requestApproval : NODES.learn;
-    return s.attempt < s.options.maxAttemptsPerStage ? NODES.act : NODES.requestApproval;
+    if (s.attempt >= s.options.maxAttemptsPerStage) return NODES.requestApproval;
+    const task = await store.getTask(s.taskId!);
+    return task.attempts < MAX_TOTAL_ATTEMPTS_PER_TASK ? NODES.act : NODES.requestApproval;
   }
 
   async function requestApproval(s: WorkflowStateType): Promise<WorkflowUpdate> {
     const { role, def, workItem } = stage(s);
     await store.assertRunActive(s.runId, `${role}:request_approval`);
-    const task = await store.getTask(s.taskId!);
-    const verdict = s.verdict!;
+    let task = await store.getTask(s.taskId!);
+    let verdict = s.verdict!;
     const escalation = !verdict.passed;
+    const best = task.input.best as BestDraft | undefined;
+    if (escalation && best && best.key === `q${s.qaRound}:r${s.round}` && isBetterDraft(best.verdict, verdict)) {
+      await store.updateTask(task.id, { output: best.output });
+      task = { ...task, output: best.output };
+      verdict = best.verdict;
+      await events.emit({
+        productId: s.productId,
+        runId: s.runId,
+        taskId: task.id,
+        agentRole: role,
+        type: "review.best_draft_restored",
+        message: `${def.title}: escalating the best draft (attempt ${best.verdict.attempt}) instead of the last one`,
+        data: { attempt: best.verdict.attempt, weightedScore: best.verdict.weightedScore, blocking: best.verdict.blockingIssues.length },
+      });
+    }
     const summary = def.summarize(task.output);
     const approval = await store.createApproval({
       // The QA round is part of the key: a fixed change set must be approved again, never inherit the old approval.
@@ -436,9 +484,9 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       taskId: task.id,
       type: escalation ? "escalation" : def.approval!.type,
       requestedBy: role,
-      title: escalation ? `Escalation — ${def.title} could not pass review after ${s.attempt} attempts` : summary.title,
+      title: escalation ? `Escalation — ${def.title} could not pass review after ${task.attempts} attempts` : summary.title,
       summary: escalation
-        ? `${verdict.summary} Approve to accept the latest draft as-is, or reject with guidance to try again.`
+        ? `${verdict.summary} This draft scored ${verdict.weightedScore}/10 and did not pass review, so it cannot move to the next stage. Reject it with guidance for one more attempt.`
         : summary.summary,
       payload: {
         highlights: summary.highlights,
@@ -467,7 +515,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
       message: `CEO approval requested: ${approval.title}`,
       data: { approvalId: approval.id, type: approval.type },
     });
-    return { approvalId: approval.id };
+    return { approvalId: approval.id, verdict };
   }
 
   async function awaitApproval(s: WorkflowStateType): Promise<WorkflowUpdate> {
@@ -485,7 +533,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
           try {
             const ctx = await buildContext(s, def, task);
             const draft = def.normalize ? def.normalize(task.output, ctx) : task.output;
-            const issues = def.validate(draft, ctx);
+            const issues = splitFindings(def.validate(draft, ctx)).blocking;
             const previous = s.verdict.validationIssues ?? s.verdict.blockingIssues ?? [];
             const same = issues.length > 0 && issues.length === previous.length && issues.every((issue) => previous.includes(issue));
             if (same) {
@@ -502,7 +550,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         }
       }
       await store.setTaskStatus(s.taskId!, "running");
-      return { decision, attempt: 0, round: s.round + 1 };
+      return { decision, attempt: Math.max(0, s.options.maxAttemptsPerStage - 1), round: s.round + 1 };
     }
     return { decision };
   }
@@ -620,7 +668,7 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
     if (!task.output) return { actionApprovalId: null };
     const ctx = await buildContext(s, def, task);
     const gateApprovalId = s.decision?.status === "approved" ? s.approvalId : null;
-    const proposals = def.actions(task.output, ctx, { gateApprovalId });
+    const proposals = def.actions(task.output, ctx, { gateApprovalId }).filter((p) => !(task.input.skipPreviews === true && p.toolId === "vercel.deploy_preview"));
     const done: ActionOutcomeSummary[] = [];
     for (const [i, p] of proposals.entries()) {
       const input = p.enrich ? p.enrich(p.input, done) : p.input;
@@ -633,6 +681,18 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         return { actionApprovalId: result.approvalId };
       }
       done.push({ toolId: p.toolId, status: result.state === "executed" ? result.status : "denied", output: result.state === "executed" ? result.output : null });
+      if (p.toolId === "sandbox.run_checks" && result.state === "denied") {
+        await events.emit({
+          productId: s.productId,
+          runId: s.runId,
+          taskId: task.id,
+          agentRole: role,
+          type: "qa.checks_blocked",
+          message: `Sandbox checks did not run (${result.reason}). No pull request was opened for this change set.`,
+          data: { reason: result.reason },
+        });
+        break;
+      }
 
       // QA loop: real (not simulated) failing sandbox checks send the change set back to its author with the
       // exact failures, instead of proposing broken code. The fixed version is reviewed and approved again.
@@ -687,7 +747,8 @@ export function buildWorkflowGraph(deps: GraphDeps, checkpointer: BaseCheckpoint
         await store.updateTask(task.id, { status: "running", completedAt: null });
         await events.emit({ productId: s.productId, runId: s.runId, taskId: task.id, agentRole: role, type: "qa.failed", message: verdict.summary, data: { failing: failing.map((f) => f.command) } });
         return { actionApprovalId: null, verdict, attempt: 0, decision: null, qaRound: s.qaRound + 1, qaRework: true };
-      }      if (result.state === "denied" && /^CEO rejected/.test(result.reason)) {
+      }
+      if (result.state === "denied" && /^CEO rejected/.test(result.reason)) {
         // The CEO's reason for declining an action is binding guidance: remember it for this venture.
         const note = result.reason.replace(/^CEO rejected:?\s*/, "");
         if (note) {

@@ -92,10 +92,10 @@ Configure it in the dashboard under **Guardrails**, or with `PUT /autonomy/polic
   - whether it will run live or be simulated
 - **Artifact approval covers reversible follow-ups only.** Approving a Dev change set also authorizes opening it as a
   *draft* PR, but never an irreversible action or an escalated one.
-- **Escalations default to fixing, not accepting.** When an agent cannot pass review in its attempts, the inbox lists
-  the unresolved blocking issues; "Send back to fix" (the primary action) returns them as the guidance, and the agent
-  corrects its draft in place. Accepting a draft with blocking issues is a secondary action that must be confirmed,
-  and the decision note records how many known issues were accepted.
+- **A failed review cannot be accepted.** When an agent cannot pass review in its attempts, the inbox lists
+  the unresolved blocking issues and offers only "Send back to fix". That returns the issues as the guidance, and the
+  agent corrects its draft in place. Approving an escalation whose critic verdict failed (`review.passed === false`)
+  is refused (409). The next stage does not start from a score below the bar.
 - **Approvals are not a bypass.** The kill switch is re-checked at execution time.
 - **Outcome feedback:** mark any executed action Good or Bad; Bad resets trust.
 

@@ -30,7 +30,8 @@ Every agent implements `AgentDefinition` (`agents/types.ts`):
 | `systemPrompt` | Expert playbook: methodology, frameworks, quality bar, failure modes. Stable → prompt-cached. |
 | `schema` (zod) | Rich structured output with stable ids; validated after every call, with automatic self-repair. |
 | `rubric` | Weighted criteria (some blocking) the critic scores 0-10. Pass/fail is computed in code. |
-| `validate()` | Deterministic checks: referential integrity, coverage, math, anti-hallucination (cited URLs ⊆ evidence), secrets. |
+| `normalize()` | Computes every fact that can be derived instead of trusting the model: totals, scores, orderings, back-links (e.g. `providesApiIds` from API owners), the CMO calendar, evidence labelling, and drops references to ids that do not exist. Must be idempotent. |
+| `validate()` | Deterministic checks: referential integrity, coverage, math, anti-hallucination (cited URLs ⊆ evidence), secrets. Returns `ValidationFinding[]`: a plain string **blocks** the stage, `warning(...)` does not — warnings go to the critic (`<automated_warnings>`) and to the next revision as optional improvements. |
 | `taskBrief()` / `memoryQuery()` / `webResearch()` | Per-task instruction, RAG query, evidence brief. |
 | `render()` / `summarize()` / `insights()` | CEO-readable markdown, inbox summary, product knowledge to remember. |
 | `mock()` | A complete, realistic example output — powers offline mode and the test suite. |
@@ -43,14 +44,24 @@ independently. `pnpm --filter @vsos/orchestrator check:agents` verifies every ag
 ```
 prepare → act → review ─┬─ passed ─┬─ gate required → request_approval → await_approval ─┬─ approved → learn
              ▲          │          └─ no gate ───────────────────────────────────────────┼──────────→ learn
-             │          ├─ failed, attempts left ──→ act (with reviewer feedback)         └─ rejected → act (with CEO feedback)
-             │          └─ failed, attempts exhausted → escalation to the CEO
+             │          ├─ failed, attempts left ──→ act (with reviewer feedback)         └─ rejected → act (one attempt, with CEO feedback)
+             │          └─ failed, attempts exhausted → escalation to the CEO (best draft of the round; send back only)
 learn → advance → next stage / next Dev work item | finalize
 ```
 
+Attempts are bounded twice: `maxAttemptsPerStage` per round, and `MAX_TOTAL_ATTEMPTS_PER_TASK` (6) across every
+revision and QA round of one task. A CEO rejection buys exactly one more attempt (even past the cap). The review keeps
+the round's best draft (`task.input.best`: passing validation beats failing it, then fewer blocking issues, then a
+higher score); an escalation shows that draft, not the last one. A failed review (`review.passed === false`)
+cannot be approved: the inbox only offers "Send back to fix", and `RunService.decide` refuses an accept
+with 409. The next stage does not start from a draft below the bar.
+
 - **act**: builds the context (product profile, metrics, budget, upstream artifacts, recalled memories,
   CEO feedback, previous attempt, research evidence) and calls the model via the gateway.
-- **review**: deterministic `validate()` first (free); only if clean, the independent critic scores the rubric.
+- **review**: `normalize()` then deterministic `validate()` (free); only if no blocking finding remains, the
+  independent critic scores the rubric, weighing the warnings. Which rules fail most, per agent, is on the Agents
+  page ("Where agents get stuck", `GET /agents/failures?days=30`): a rule that keeps failing is a candidate for
+  `normalize()` or for a warning.
 - **await_approval**: LangGraph `interrupt()`. State is checkpointed in Postgres (`langgraph` schema), so a paused
   run survives restarts and resumes on any worker when the CEO decides.
 - **learn**: versions the artifact, stores memories, reinforces the memories that were used.
